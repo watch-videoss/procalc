@@ -160,7 +160,7 @@ document.addEventListener('click', async e => {
   const b = e.target.closest('[data-qb]');
   if (!b || !host) return;
   const a = b.dataset.qb, ctx = getCtx();
-  const flash = msg => { b.textContent = '✓ ' + msg; b.disabled = true; setTimeout(() => host && renderQuote(host), 900); };
+  const flash = msg => { b.classList.add('done'); b.textContent = '✓ ' + msg; b.disabled = true; setTimeout(() => host && renderQuote(host), 900); };
   if (a === 'addrow') { Q.items.push({ label: '', qty: '1', unitCost: '', cur: Q.cur, unitKg: 0 }); persist(); renderQuote(host); }
   else if (a === 'del') { Q.items.splice(+b.dataset.qi, 1); persist(); renderQuote(host); }
   else if (a === 'mode-ext' || a === 'mode-int') { mode = a.slice(5); save('quoteMode', mode); renderQuote(host); }

@@ -164,7 +164,7 @@ function onClick(e) {
   else if (v === 'mic') toggleMic();
   else if (v === 'ex') { root.querySelector('#vta').value = EXAMPLES[i]; parseNow(); }
   else if (v === 'apply') { closeVoice(); cb.apply(items[i]); }
-  else if (v === 'save') { cb.save(items[i]); b.textContent = '✓ ' + t('saved'); b.disabled = true; }
-  else if (v === 'quote') { cb.quote(items[i]); b.textContent = '✓ ' + t('q_added'); b.disabled = true; }
-  else if (v === 'saveall') { items.filter(it => !missingOf(it).length).forEach(cb.save); b.textContent = '✓ ' + t('saved'); b.disabled = true; }
+  else if (v === 'save') { cb.save(items[i]); b.classList.add('done'); b.textContent = '✓ ' + t('saved'); b.disabled = true; }
+  else if (v === 'quote') { cb.quote(items[i]); b.classList.add('done'); b.textContent = '✓ ' + t('q_added'); b.disabled = true; }
+  else if (v === 'saveall') { items.filter(it => !missingOf(it).length).forEach(cb.save); b.classList.add('done'); b.textContent = '✓ ' + t('saved'); b.disabled = true; }
 }

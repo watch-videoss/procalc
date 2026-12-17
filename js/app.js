@@ -294,7 +294,7 @@ document.addEventListener('click', async e => {
   if (a === 'voice') { openVoice(); return; }
   if (a === 'toquote' && lastRes) {
     addQuoteItem(itemFromForm(F, lastRes), quoteCtx());
-    b.textContent = '✓ ' + t('q_added'); setTimeout(() => render(), 900);
+    b.classList.add('done'); b.textContent = '✓ ' + t('q_added'); setTimeout(() => render(), 900);
   } else if (a === 'fetchrates') {
     const msg = $('#ratemsg'); b.disabled = true; msg.textContent = t('rate_fetching');
     try {
@@ -308,9 +308,9 @@ document.addEventListener('click', async e => {
     const p = getProfile(F.profile);
     const dimTxt = p.kind === 'std' ? `${p.tr} ${F.dims.size}` : p.fields.map(f => F.dims[f.k]).join('×') + (p.fields.some(f => f.pct) ? '' : ' ' + F.dimUnit);
     addHistory({ form: JSON.parse(JSON.stringify(F)), label: `${tx(p)} ${dimTxt}`, sub: `${tx(getMaterial(F.mat))} · ${F.qty} ${t('pc')} · ${fmt(lastRes.totalKg, 2, getLang())} kg` });
-    b.textContent = '✓ ' + t('saved'); setTimeout(() => render(), 900);
+    b.classList.add('done'); b.textContent = '✓ ' + t('saved'); setTimeout(() => render(), 900);
   } else if (a === 'copy' && lastText) {
-    try { await navigator.clipboard.writeText(lastText); b.textContent = '✓ ' + t('copied'); setTimeout(() => render(), 900); } catch { prompt('', lastText); }
+    try { await navigator.clipboard.writeText(lastText); b.classList.add('done'); b.textContent = '✓ ' + t('copied'); setTimeout(() => render(), 900); } catch { prompt('', lastText); }
   } else if (a === 'open') {
     const e2 = getHistory().find(x => x.id === id);
     if (e2) { F = { ...defForm(), ...e2.form }; persistForm(); tab = 'calc'; screen = 'calc'; render(); }

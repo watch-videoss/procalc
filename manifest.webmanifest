@@ -1,13 +1,13 @@
 {
   "name": "ProCalc",
   "short_name": "ProCalc",
-  "description": "Metal ağırlık, kesim ve teklif hesabı",
+  "description": "Metal atölyesi için ağırlık, maliyet, kesim fire ve teklif hesabı. Çevrimdışı çalışır.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#14110b",
-  "theme_color": "#14110b",
+  "theme_color": "#191817",
   "icons": [
     {
       "src": "icon-192.png",
@@ -33,5 +33,11 @@
       "type": "image/svg+xml",
       "purpose": "any"
     }
+  ],
+  "id": "./",
+  "lang": "tr",
+  "categories": [
+    "business",
+    "utilities"
   ]
 }

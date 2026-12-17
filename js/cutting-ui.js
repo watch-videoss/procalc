@@ -155,7 +155,7 @@ document.addEventListener('click', async e => {
     }
     if (added) { persist(); renderCut(host, cb); }
   } else if (a === 'getkgm') { const v = cb.kgPerM?.(); if (v > 0) { C.kgm = String(+v.toFixed(4)); persist(); renderCut(host, cb); } }
-  else if (a === 'copy' && lastText) { try { await navigator.clipboard.writeText(lastText); b.textContent = '✓ ' + t('copied'); setTimeout(() => host && renderCut(host, cb), 900); } catch { prompt('', lastText); } }
+  else if (a === 'copy' && lastText) { try { await navigator.clipboard.writeText(lastText); b.classList.add('done'); b.textContent = '✓ ' + t('copied'); setTimeout(() => host && renderCut(host, cb), 900); } catch { prompt('', lastText); } }
   else if (a === 'apply') { applyPlan(); }
-  else if (a === 'fire' && fireInfo) { cb.addFire(fireInfo.fire, fireInfo.cur); b.textContent = '✓ ' + t('c_fire_added'); b.disabled = true; }
+  else if (a === 'fire' && fireInfo) { cb.addFire(fireInfo.fire, fireInfo.cur); b.classList.add('done'); b.textContent = '✓ ' + t('c_fire_added'); b.disabled = true; }
 });
