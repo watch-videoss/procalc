@@ -156,12 +156,13 @@ export function planCuts({ parts, stocks, kerf = 3, kerfAfterLast = true, minRem
     return { stockId: b.stockId, kind: b.kind, lenMm: b.lenMm, cuts, partsMm, kerfMm, usedMm, wasteMm: b.lenMm - usedMm };
   }).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'remnant' ? -1 : 1) || b.lenMm - a.lenMm || b.usedMm - a.usedMm);
 
-  const stats = { newBars: 0, byStock: [], remnantsUsed: [], partsMm: 0, kerfMm: 0, wasteMm: 0, totalStockMm: 0, newStockMm: 0, reusableMm: 0, scrapMm: 0, newRemnants: [], wastePct: 0, netWastePct: 0 };
+  const stats = { newBars: 0, byStock: [], remnantsUsed: [], partsMm: 0, kerfMm: 0, wasteMm: 0, totalStockMm: 0, newStockMm: 0, reusableMm: 0, scrapMm: 0, newRemnants: [], newKerfMm: 0, newScrapMm: 0, fireMm: 0, wastePct: 0, netWastePct: 0 };
   const bs = new Map(), ru = new Map();
   for (const b of out) {
     stats.partsMm += b.partsMm; stats.kerfMm += b.kerfMm; stats.wasteMm += b.wasteMm; stats.totalStockMm += b.lenMm;
     if (b.kind === 'new') {
-      stats.newBars++; stats.newStockMm += b.lenMm;
+      stats.newBars++; stats.newStockMm += b.lenMm; stats.newKerfMm += b.kerfMm;
+      if (b.wasteMm < minRemnantMm) stats.newScrapMm += b.wasteMm;
       bs.set(b.lenMm, (bs.get(b.lenMm) || 0) + 1);
       if (b.wasteMm >= minRemnantMm) { stats.newRemnants.push(b.wasteMm); stats.reusableMm += b.wasteMm; } else stats.scrapMm += b.wasteMm;
     } else {
@@ -172,6 +173,8 @@ export function planCuts({ parts, stocks, kerf = 3, kerfAfterLast = true, minRem
   stats.byStock = [...bs].map(([lenMm, count]) => ({ lenMm, count })).sort((a, b) => b.lenMm - a.lenMm);
   stats.remnantsUsed = [...ru].map(([lenMm, count]) => ({ lenMm, count })).sort((a, b) => b.lenMm - a.lenMm);
   stats.newRemnants.sort((a, b) => b - a);
+  // Fire = satın alınan (yeni) çubuklardan geri kazanılamayan kısım: kesim payı + eşik altı hurda
+  stats.fireMm = stats.newKerfMm + stats.newScrapMm;
   if (stats.totalStockMm > 0) {
     stats.wastePct = stats.wasteMm / stats.totalStockMm * 100;
     stats.netWastePct = stats.scrapMm / stats.totalStockMm * 100;

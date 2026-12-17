@@ -1,6 +1,6 @@
 // Teklif sekmesi: kalemler, ek ücretler, iç/dış görünüm, paylaşım, yazdır, kayıtlı teklifler.
 import { calcQuote, quoteNo, validUntil } from './quote.js';
-import { parseNum, fmt } from './calc.js';
+import { parseNum, fmt, convertMoney } from './calc.js';
 import { CURRENCIES } from './data.js';
 import { t, getLang } from './i18n.js';
 import { load, save } from './store.js';
@@ -16,10 +16,18 @@ function newQuote(cur) {
   const now = new Date(), d = ymd(now), seq = load('quoteSeq', { d: '', n: 0 });
   const n = seq.d === d ? seq.n + 1 : 1;
   save('quoteSeq', { d, n });
-  return { id: Date.now().toString(36), no: quoteNo(now, n), ts: Date.now(), cur, customer: '', validDays: '15', items: [], labor: '', shipping: '', marginPct: '', discountPct: '', vatPct: '20', notes: '' };
+  return { id: Date.now().toString(36), no: quoteNo(now, n), ts: Date.now(), cur, customer: '', validDays: '15', items: [], labor: '', shipping: '', fire: '', fireShow: false, marginPct: '', discountPct: '', vatPct: '20', notes: '' };
 }
 const persist = () => save('quote', Q);
 function ensure() { if (!Q) { Q = newQuote(getCtx().outCur); persist(); } }
+
+/** Kesim planından fire maliyetini teklife yazar (varsa değiştirir). cost: ctx.outCur cinsinden. */
+export function addQuoteFire(cost, cur, ctx) {
+  if (ctx) getCtx = () => ctx;
+  ensure();
+  Q.fire = String(Math.round(convertMoney(cost, cur, Q.cur, getCtx().rates) * 100) / 100);
+  persist();
+}
 
 /** Dışarıdan (Hesap / Sesli giriş) kalem ekler. */
 export function addQuoteItem(item, ctx) {
@@ -47,6 +55,8 @@ export function renderQuote(hostEl, ctxFn) {
     <label class="fld"><span>${t('q_vat')}</span><input data-qs="vatPct" inputmode="decimal" value="${esc(Q.vatPct)}"></label></div>
     <div class="row2"><label class="fld"><span>${t('q_margin')}</span><input data-qs="marginPct" inputmode="decimal" placeholder="0" value="${esc(Q.marginPct)}"></label>
     <label class="fld"><span>${t('q_discount')}</span><input data-qs="discountPct" inputmode="decimal" placeholder="0" value="${esc(Q.discountPct)}"></label></div>
+    <label class="fld" style="margin-top:10px"><span>${t('q_fire')} (${Q.cur})</span><input data-qs="fire" inputmode="decimal" placeholder="0" value="${esc(Q.fire)}"></label>
+    <label class="chk"><input type="checkbox" data-qs="fireShow" ${Q.fireShow ? 'checked' : ''}> ${t('q_fire_show')}</label>
     <label class="fld" style="margin-top:10px"><span>${t('q_notes')}</span><textarea data-qs="notes" rows="2">${esc(Q.notes)}</textarea></label></section>
   <div class="seg"><button class="${mode === 'ext' ? 'on' : ''}" data-qb="mode-ext">${t('q_ext')}</button><button class="${mode === 'int' ? 'on' : ''}" data-qb="mode-int">${t('q_int')}</button></div>
   <section class="card" id="qres"></section>
@@ -78,13 +88,14 @@ function savedHtml() {
 }
 
 // ---------- Görünümler ----------
+const EX = { labor: 'q_labor', shipping: 'q_ship', fire: 'q_fire_line' };
 const money = (n, cur) => `${fmt(n, 2, getLang())} ${cur}`;
 const dateStr = d => d.toLocaleDateString(getLang() === 'tr' ? 'tr-TR' : 'en-GB');
 
 function extHtml(q, c, ctx) {
   const co = ctx.company || {}, lang = getLang();
   const rows = c.lines.map(l => `<tr><td>${esc(l.label)}</td><td class="n">${fmt(l.qty, 3, lang)}</td><td class="n">${fmt(l.unitSell, 2, lang)}</td><td class="n">${fmt(l.sell, 2, lang)}</td></tr>`).join('')
-    + c.extras.map(e => `<tr><td>${t(e.key === 'labor' ? 'q_labor' : 'q_ship')}</td><td></td><td></td><td class="n">${fmt(e.sell, 2, lang)}</td></tr>`).join('');
+    + c.extras.map(e => `<tr><td>${t(EX[e.key])}</td><td></td><td></td><td class="n">${fmt(e.sell, 2, lang)}</td></tr>`).join('');
   return `<div class="qdoc"><div class="qhead">${co.logo ? `<img src="${esc(co.logo)}" alt="">` : ''}<div class="qco"><b>${esc(co.name || 'ProCalc')}</b>${co.phone ? `<br>${esc(co.phone)}` : ''}</div>
     <div class="qmeta"><b>${t('q_title')} ${esc(q.no)}</b><br>${dateStr(new Date(q.ts))}${q.customer ? `<br>${esc(q.customer)}` : ''}</div></div>
     <table><thead><tr><th>${t('q_item')}</th><th class="n">${t('qty')}</th><th class="n">${t('q_col_unit')}</th><th class="n">${t('q_col_amount')} (${c.cur})</th></tr></thead><tbody>${rows}</tbody></table>
@@ -98,7 +109,7 @@ function extHtml(q, c, ctx) {
 function intHtml(q, c) {
   const st = (k, v, cls = '') => `<div class="stat ${cls}"><span>${t(k)}</span><b>${v}</b></div>`;
   const missing = c.lines.some(l => !l.priced) ? `<div class="warn">⚠ ${t('q_price_missing')}</div>` : '';
-  return `<div class="stats">${st('q_cost_mat', money(c.materialCost, c.cur))}${st('q_cost_total', money(c.baseCost, c.cur))}
+  return `<div class="stats">${st('q_cost_mat', money(c.materialCost, c.cur))}${c.fireCost > 0 ? st('q_fire', money(c.fireCost, c.cur)) : ''}${st('q_cost_total', money(c.baseCost, c.cur))}
     ${st('q_margin_amt', '+ ' + money(c.marginAmt, c.cur))}${st('q_discount', '− ' + money(c.discount, c.cur))}
     ${st('q_net', money(c.net, c.cur))}${st('q_vat', money(c.vat, c.cur))}
     ${st('q_profit', money(c.profit, c.cur) + ` <small>(${fmt(c.profitPct, 1, getLang())} %)</small>`, 'wide')}
@@ -112,7 +123,7 @@ function textOf(q, c, ctx) {
   if (q.customer) L.push(`${t('q_customer')}: ${q.customer}`);
   L.push('');
   c.lines.forEach((l, i) => L.push(`${i + 1}) ${l.label} — ${fmt(l.qty, 3, getLang())} × ${f(l.unitSell)} = ${f(l.sell)} ${c.cur}`));
-  c.extras.forEach(e => L.push(`${t(e.key === 'labor' ? 'q_labor' : 'q_ship')}: ${f(e.sell)} ${c.cur}`));
+  c.extras.forEach(e => L.push(`${t(EX[e.key])}: ${f(e.sell)} ${c.cur}`));
   L.push('', `${t('q_subtotal')}: ${f(c.priced)} ${c.cur}`);
   if (c.discount > 0) L.push(`${t('q_discount')} (%${fmt(c.discountPct, 2, getLang())}): -${f(c.discount)} ${c.cur}`);
   if (c.vatPct > 0) L.push(`${t('q_vat')} (%${fmt(c.vatPct, 2, getLang())}): ${f(c.vat)} ${c.cur}`);
@@ -137,11 +148,12 @@ document.addEventListener('input', e => {
   const el = e.target;
   if (!host) return;
   if (el.dataset.qi !== undefined) { Q.items[+el.dataset.qi][el.dataset.qf] = el.value; persist(); update(); }
-  else if (el.dataset.qs) { Q[el.dataset.qs] = el.value; persist(); update(); }
+  else if (el.dataset.qs && el.type !== 'checkbox') { Q[el.dataset.qs] = el.value; persist(); update(); }
 });
 document.addEventListener('change', e => {
   const el = e.target;
   if (host && el.dataset.qs === 'cur') { Q.cur = el.value; persist(); renderQuote(host); }
+  else if (host && el.dataset.qs === 'fireShow') { Q.fireShow = el.checked; persist(); update(); }
 });
 
 document.addEventListener('click', async e => {

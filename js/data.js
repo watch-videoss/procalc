@@ -17,7 +17,10 @@ export const MATERIALS = [
 ];
 
 export const CURRENCIES = ['TRY', 'USD', 'EUR'];
-export const DEFAULT_RATES = { TRY: 1, USD: 40, EUR: 46 }; // kullanıcı Ayarlar'dan günceller
+// TCMB döviz satış kuru, 17.12.2026. Kullanıcı Ayarlar'dan günceller; eski yer tutucu (40/46) açılışta bununla değişir.
+export const DEFAULT_RATES = { TRY: 1, USD: 51.31, EUR: 54.86 };
+export const RATES_DATE = '2026-12-17';
+export const OLD_PLACEHOLDER_RATES = { USD: 40, EUR: 46 };
 
 const f = (k, tr, en, def, pct = false) => ({ k, tr, en, def, pct });
 

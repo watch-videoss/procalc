@@ -1,4 +1,4 @@
-import { MATERIALS, PROFILES, STD, STD_DEFAULT, CURRENCIES, DEFAULT_RATES } from './data.js';
+import { MATERIALS, PROFILES, STD, STD_DEFAULT, CURRENCIES, DEFAULT_RATES, RATES_DATE, OLD_PLACEHOLDER_RATES } from './data.js';
 import { compute, parseNum, fmt, getProfile, getMaterial, UNITS } from './calc.js';
 import { t, tx, setLang, getLang } from './i18n.js';
 import { load, save, addHistory, getHistory, delHistory, clearHistory, exportAll, importAll } from './store.js';
@@ -6,7 +6,7 @@ import { preview } from './preview.js';
 import { FLAGS } from './features.js';
 import { initVoice, openVoice } from './voice-ui.js';
 import { renderCut } from './cutting-ui.js';
-import { renderQuote, addQuoteItem } from './quote-ui.js';
+import { renderQuote, addQuoteItem, addQuoteFire } from './quote-ui.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -15,6 +15,8 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 const defSettings = { lang: 'tr', theme: 'auto', outCur: 'TRY', rates: { ...DEFAULT_RATES }, densities: {}, company: { name: '', phone: '', logo: '' } };
 const S = { ...defSettings, ...load('settings', {}) };
 S.rates = { ...DEFAULT_RATES, ...S.rates };
+// Eski yer tutucu kurlar (40/46) kayıtlıysa ve kullanıcı değiştirmediyse güncel varsayılana geçir
+if (!S.ratesDate && S.rates.USD === OLD_PLACEHOLDER_RATES.USD && S.rates.EUR === OLD_PLACEHOLDER_RATES.EUR) { S.rates = { ...DEFAULT_RATES }; }
 S.company = { ...defSettings.company, ...S.company };
 const persistSettings = () => save('settings', S);
 
@@ -132,7 +134,7 @@ function setView() {
     <label class="fld"><span>${t('co_phone')}</span><input data-co="phone" inputmode="tel" value="${esc(S.company.phone)}" autocomplete="off"></label></div>
     <div class="btns">${S.company.logo ? `<img class="logoprev" src="${esc(S.company.logo)}" alt=""><button class="btn danger" data-act="rmlogo">${t('co_logo_rm')}</button>` : `<label class="btn" for="logo">${t('co_logo')}</label>`}<input id="logo" type="file" accept="image/*" hidden></div>
   </section>
-  <section class="card"><h3>${t('rates')}</h3><p class="hint">${t('rate_note')}</p>
+  <section class="card"><h3>${t('rates')}</h3><p class="hint">${t('rate_note')} ${t('rate_date')}: ${esc(S.ratesDate || RATES_DATE)}</p>
     <div class="row2">${['USD', 'EUR'].map(c => `<label class="fld"><span>${c} → TRY</span><input data-r="${c}" inputmode="decimal" value="${esc(S.rates[c])}"></label>`).join('')}</div>
   </section>
   <section class="card"><h3>${t('densities')}</h3><p class="hint">${t('density_note')}</p>
@@ -154,7 +156,7 @@ function render() {
   document.title = 'ProCalc';
   $('#nav').innerHTML = [['calc', '⚖', 'tab_calc'], FLAGS.cutting && ['cut', '✂', 'tab_cut'], FLAGS.quotes && ['quote', '🧾', 'tab_quote'], ['hist', '🕘', 'tab_hist'], ['set', '⚙', 'tab_set']].filter(Boolean)
     .map(([id, ic, k]) => `<button class="${tab === id ? 'on' : ''}" data-tab="${id}"><span>${ic}</span>${t(k)}</button>`).join('');
-  if (tab === 'cut') renderCut($('#view'), { kgPerM: () => { const r = compute(buildInput()); return r.ok ? r.kgPerM : null; } });
+  if (tab === 'cut') renderCut($('#view'), { ctx: () => quoteCtx(), addFire: (cost, cur) => addQuoteFire(cost, cur, quoteCtx()), kgPerM: () => { const r = compute(buildInput()); return r.ok ? r.kgPerM : null; } });
   else if (tab === 'quote') renderQuote($('#view'), quoteCtx);
   else $('#view').innerHTML = tab === 'calc' ? calcView() : tab === 'hist' ? histView() : setView();
   if (tab === 'calc') updateResults();
@@ -222,7 +224,7 @@ document.addEventListener('input', e => {
   const el = e.target;
   if (el.dataset.d) { F.dims[el.dataset.d] = el.value; persistForm(); updateResults(); }
   else if (el.dataset.k && el.tagName === 'INPUT') { F[el.dataset.k] = el.value; persistForm(); updateResults(); }
-  else if (el.dataset.r) { const v = parseNum(el.value); if (v > 0) { S.rates[el.dataset.r] = v; persistSettings(); } }
+  else if (el.dataset.r) { const v = parseNum(el.value); if (v > 0) { S.rates[el.dataset.r] = v; S.ratesDate = new Date().toISOString().slice(0, 10); persistSettings(); } }
   else if (el.dataset.den) { S.densities[el.dataset.den] = el.value; persistSettings(); }
   else if (el.dataset.co) { S.company[el.dataset.co] = el.value; persistSettings(); }
 });

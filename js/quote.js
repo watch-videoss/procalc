@@ -23,7 +23,23 @@ export function calcQuote(q, rates, cur = q.cur || 'TRY') {
     if (cost > 0) extras.push({ key, cost, sell: r2(cost * (1 + m)) });
   }
   const materialCost = r2(sum(lines.map(l => l.cost)));
-  const baseCost = r2(materialCost + sum(extras.map(e => e.cost)));
+  // Fire (kesim kaybı): ham maliyete girer, marj uygulanır. fireShow=false ise müşteri görünümünde
+  // ayrı satır olmaz; satış tutarı kalemlere maliyetleriyle orantılı dağıtılır (toplam değişmez).
+  const fireCost = r2(Math.max(0, num(q.fire)));
+  const fireSell = r2(fireCost * (1 + m));
+  let fireShown = false;
+  if (fireCost > 0) {
+    if (q.fireShow || materialCost <= 0) { extras.push({ key: 'fire', cost: fireCost, sell: fireSell }); fireShown = true; }
+    else {
+      let left = fireSell;
+      const costed = lines.filter(l => l.cost > 0);
+      costed.forEach((l, i) => {
+        const share = i === costed.length - 1 ? left : r2(fireSell * l.cost / materialCost);
+        left = r2(left - share); l.sell = r2(l.sell + share); l.unitSell = l.qty > 0 ? r2(l.sell / l.qty) : 0;
+      });
+    }
+  }
+  const baseCost = r2(materialCost + sum(extras.filter(e => e.key !== 'fire').map(e => e.cost)) + fireCost);
   const priced = r2(sum(lines.map(l => l.sell)) + sum(extras.map(e => e.sell)));
   const marginAmt = r2(priced - baseCost);
   const dPct = Math.min(100, Math.max(0, num(q.discountPct)));
@@ -33,7 +49,7 @@ export function calcQuote(q, rates, cur = q.cur || 'TRY') {
   const vat = r2(net * vatPct / 100);
   const total = r2(net + vat);
   const profit = r2(net - baseCost);
-  return { cur, lines, extras, materialCost, baseCost, priced, marginAmt, discountPct: dPct, discount, net, vatPct, vat, total, profit,
+  return { cur, lines, extras, materialCost, fireCost, fireShown, baseCost, priced, marginAmt, discountPct: dPct, discount, net, vatPct, vat, total, profit,
     profitPct: net > 0 ? profit / net * 100 : 0, totalKg: sum(lines.map(l => l.kg)) };
 }
 

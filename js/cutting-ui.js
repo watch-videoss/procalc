@@ -3,12 +3,14 @@ import { planCuts, groupBars } from './cutting.js';
 import { parseNum, fmt } from './calc.js';
 import { t, getLang } from './i18n.js';
 import { load, save } from './store.js';
+import { CURRENCIES } from './data.js';
+import { convertMoney } from './calc.js';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const defC = () => ({ kerf: '3', kerfLast: true, minRem: '300', kgm: '', usePool: true, stocks: [{ len: '6000', qty: '' }], parts: [{ len: '', qty: '1' }], poolAdd: { len: '', qty: '1' } });
+const defC = () => ({ kerf: '3', kerfLast: true, minRem: '300', kgm: '', price: '', basis: 'kg', pcur: 'TRY', usePool: true, stocks: [{ len: '6000', qty: '' }], parts: [{ len: '', qty: '1' }], poolAdd: { len: '', qty: '1' } });
 let C = { ...defC(), ...load('cut', {}) };
 let pool = load('pool', []);            // [{len, qty}] mm
-let host = null, cb = {}, lastPlan = null, lastText = '';
+let host = null, cb = {}, lastPlan = null, lastText = '', fireInfo = null;
 const persist = () => { save('cut', C); save('pool', pool); };
 const L = () => getLang();
 const hue = id => (parseInt(String(id).replace(/\D/g, ''), 10) || 0) * 47 % 360;
@@ -43,6 +45,9 @@ function formHtml() {
     <div class="row3"><label class="fld"><span>${t('c_kerf')}</span><input data-cs="kerf" inputmode="decimal" value="${esc(C.kerf)}"></label>
     <label class="fld"><span>${t('c_min_rem')}</span><input data-cs="minRem" inputmode="decimal" value="${esc(C.minRem)}"></label>
     <label class="fld"><span>${t('c_kgm')}</span><input data-cs="kgm" inputmode="decimal" value="${esc(C.kgm)}"></label></div>
+    <div class="row3" style="margin-top:10px"><label class="fld"><span>${t('c_price')}</span><input data-cs="price" inputmode="decimal" placeholder="0" value="${esc(C.price)}"></label>
+    <label class="fld"><span>${t('basis')}</span><select data-cs="basis"><option value="kg"${C.basis === 'kg' ? ' selected' : ''}>${t('basis_kg')}</option><option value="m"${C.basis === 'm' ? ' selected' : ''}>${t('basis_m')}</option></select></label>
+    <label class="fld"><span>${t('currency')}</span><select data-cs="pcur">${CURRENCIES.map(x => `<option${x === C.pcur ? ' selected' : ''}>${x}</option>`).join('')}</select></label></div>
     <label class="chk"><input type="checkbox" data-cs="kerfLast" ${C.kerfLast ? 'checked' : ''}> ${t('c_kerf_last')}</label>
     <div class="btns"><button class="btn" data-cb="getkgm">${t('c_kgm_get')}</button></div></section>
   <section class="card"><h3>${t('c_pool')}</h3>
@@ -75,10 +80,18 @@ function update() {
     ${stat('c_waste', `${f(stats.wastePct, 1)} %`)}${stat('c_net_waste', `${f(stats.netWastePct, 1)} %`)}
     ${stat('c_parts_total', `${f(stats.partsMm / 1000, 2)} m`)}${stat('c_kerf_total', `${f(stats.kerfMm / 1000, 2)} m`)}`;
   if (kgm > 0) h += stat('c_weight_buy', `${f(stats.newStockMm / 1000 * kgm, 1)} kg`) + stat('c_weight_parts', `${f(stats.partsMm / 1000 * kgm, 1)} kg`);
+  const price = parseNum(C.price), per = C.basis === 'kg' ? parseNum(C.kgm) : 1, ctx = cb.ctx?.() || { rates: { TRY: 1 }, outCur: 'TRY' };
+  fireInfo = null;
+  if (price > 0 && per > 0) {
+    const toOut = v => convertMoney(v, C.pcur, ctx.outCur, ctx.rates);
+    const buy = toOut(stats.newStockMm / 1000 * per * price), fire = toOut(stats.fireMm / 1000 * per * price);
+    fireInfo = { fire, cur: ctx.outCur };
+    h += `<div class="stat">${'<span>' + t('c_buy_cost') + '</span>'}<b>${f(buy, 2)} ${ctx.outCur}</b></div><div class="stat"><span>${t('c_fire_cost')}</span><b>${f(fire, 2)} ${ctx.outCur}${buy > 0 ? ` <small>(${f(fire / buy * 100, 1)} %)</small>` : ''}</b></div>`;
+  } else if (price > 0 && C.basis === 'kg') h += `<div class="hint wide" style="grid-column:1/-1">${t('c_fire_need')}</div>`;
   if (stats.newRemnants.length) h += `<div class="stat wide"><span>${t('c_reusable')}</span><b>${esc(stats.newRemnants.map(x => f(x)).join(' · '))} mm</b></div>`;
   h += '</div>';
   for (const s of shortfall) h += `<div class="warn">⚠ ${f(s.lenMm)} mm × ${s.qty}: ${t(s.reason === 'too_long' ? 'c_too_long' : 'c_no_stock')}</div>`;
-  h += `<div class="btns"><button class="btn pri" data-cb="copy">${t('c_copy')}</button><button class="btn" data-cb="apply"${stats.remnantsUsed.length || stats.newRemnants.length ? '' : ' disabled'}>${t('c_apply')}</button></div></section>`;
+  h += `<div class="btns"><button class="btn pri" data-cb="copy">${t('c_copy')}</button>${cb.addFire ? `<button class="btn" data-cb="fire"${fireInfo && fireInfo.fire > 0 ? '' : ' disabled'}>🧾 ${t('c_fire_to_quote')}</button>` : ''}<button class="btn" data-cb="apply"${stats.remnantsUsed.length || stats.newRemnants.length ? '' : ' disabled'}>${t('c_apply')}</button></div></section>`;
 
   const groups = groupBars(bars), maxLen = Math.max(1, ...bars.map(b => b.lenMm));
   h += `<section class="card"><h3>${t('c_plan')}</h3>` + groups.map(({ bar: b, count }, gi) => `
@@ -144,4 +157,5 @@ document.addEventListener('click', async e => {
   } else if (a === 'getkgm') { const v = cb.kgPerM?.(); if (v > 0) { C.kgm = String(+v.toFixed(4)); persist(); renderCut(host, cb); } }
   else if (a === 'copy' && lastText) { try { await navigator.clipboard.writeText(lastText); b.textContent = '✓ ' + t('copied'); setTimeout(() => host && renderCut(host, cb), 900); } catch { prompt('', lastText); } }
   else if (a === 'apply') { applyPlan(); }
+  else if (a === 'fire' && fireInfo) { cb.addFire(fireInfo.fire, fireInfo.cur); b.textContent = '✓ ' + t('c_fire_added'); b.disabled = true; }
 });
