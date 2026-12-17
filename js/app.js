@@ -9,6 +9,7 @@ import { renderCut } from './cutting-ui.js';
 import { fetchRates } from './rates.js';
 import { APP_VERSION } from './version.js';
 import { renderQuote, addQuoteItem, addQuoteFire } from './quote-ui.js';
+import { homeView, catView, stripView, shapeHeader, pushRecent, toggleFav, validFavs, validRecents } from './home.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -35,6 +36,9 @@ if (!getProfile(F.profile)) F = defForm();
 const persistForm = () => save('form', F);
 
 let tab = 'calc';
+// Hesap sekmesinin alt ekranı: 'home' (kategori kartları) | 'cat' (şekil listesi) | 'calc' (hesap)
+let screen = 'home', catId = 'profiles';
+let favs = validFavs(load('favs', [])), recents = validRecents(load('recent', [])), memo = load('memo', {});
 let lastText = '';
 
 // ---------- Hesap girişi ----------
@@ -69,11 +73,10 @@ function calcView() {
   const hasLen = p.kind === 'lin' || p.kind === 'std';
   const lenField = hasLen ? `<label class="fld"><span>${t('length')} <small>${F.lenUnit}</small></span><input data-k="len" inputmode="decimal" autocomplete="off" value="${esc(F.len)}"></label>` : '';
   return `
+  ${stripView(F.profile)}
   <section class="card">
-    <div class="row2">
-      <label class="fld"><span>${t('profile')}</span><select data-k="profile">${opts(PROFILES.map(x => [x.id, tx(x)]), F.profile)}</select></label>
-      <label class="fld"><span>${t('material')}</span><select data-k="mat">${opts(MATERIALS.map(m => [m.id, `${tx(m)} · ${fmt(parseNum(S.densities[m.id]) > 0 ? parseNum(S.densities[m.id]) : m.d, 3, getLang())}`]), F.mat)}</select></label>
-    </div>
+    ${shapeHeader(F.profile, favs.includes(F.profile))}
+    <label class="fld"><span>${t('material')}</span><select data-k="mat">${opts(MATERIALS.map(m => [m.id, `${tx(m)} · ${fmt(parseNum(S.densities[m.id]) > 0 ? parseNum(S.densities[m.id]) : m.d, 3, getLang())}`]), F.mat)}</select></label>
     <div class="grid">${fields}${lenField}
       <label class="fld"><span>${t('qty')}</span><input data-k="qty" inputmode="numeric" autocomplete="off" value="${esc(F.qty)}"></label>
     </div>
@@ -158,6 +161,20 @@ function setView() {
 function applyTheme() {
   document.documentElement.dataset.theme = S.theme;
 }
+const recentLabel = e => { const { p, dimTxt } = labelOf(e); return `${dimTxt} · ${tx(getMaterial(e.mat))}`; };
+/** Hesap ekranından ayrılırken geçerli sonucu "son kullanılanlar"a yazar. */
+function commitRecent() {
+  if (screen !== 'calc') return;
+  try { if (!compute(buildInput()).ok) return; } catch { return; }
+  recents = pushRecent(recents, F); save('recent', recents);
+}
+/** Şekil değiştirir: malzeme, birim fiyat, para birimi, adet, boy korunur; ölçüler profile göre hatırlanır. */
+function selectProfile(id) {
+  if (!getProfile(id)) return;
+  if (id !== F.profile) { memo[F.profile] = F.dims; F.profile = id; F.dims = memo[id] || defDims(id); save('memo', memo); }
+  if (!basisFor(getProfile(id)).includes(F.basis)) F.basis = 'kg';
+  persistForm(); screen = 'calc'; render(); window.scrollTo(0, 0);
+}
 function render() {
   setLang(S.lang); applyTheme();
   document.title = 'ProCalc';
@@ -165,9 +182,10 @@ function render() {
     .map(([id, ic, k]) => `<button class="${tab === id ? 'on' : ''}" data-tab="${id}"><span>${ic}</span>${t(k)}</button>`).join('');
   if (tab === 'cut') renderCut($('#view'), { ctx: () => quoteCtx(), addFire: (cost, cur) => addQuoteFire(cost, cur, quoteCtx()), kgPerM: () => { const r = compute(buildInput()); return r.ok ? r.kgPerM : null; } });
   else if (tab === 'quote') renderQuote($('#view'), quoteCtx);
-  else $('#view').innerHTML = tab === 'calc' ? calcView() : tab === 'hist' ? histView() : setView();
-  if (tab === 'calc') updateResults();
-  $('#fab').hidden = !(FLAGS.voice && tab === 'calc');
+  else $('#view').innerHTML = tab === 'calc' ? (screen === 'home' ? homeView({ favs, recents, recentLabel }) : screen === 'cat' ? catView(catId, favs) : calcView()) : tab === 'hist' ? histView() : setView();
+  const onCalc = tab === 'calc' && screen === 'calc';
+  if (onCalc) { updateResults(); const st = $('#strip'), on = st && st.querySelector('.on'); if (on) st.scrollLeft = on.offsetLeft - (st.clientWidth - on.offsetWidth) / 2; }
+  $('#fab').hidden = !(FLAGS.voice && tab === 'calc' && screen !== 'home');
 }
 
 // ---------- Sesli giriş entegrasyonu ----------
@@ -212,7 +230,7 @@ function readLogo(file) {
 initVoice({
   quote: it => { const form = formFromItem(it), r = compute(buildInput(form)); if (r.ok) addQuoteItem(itemFromForm(form, r), quoteCtx()); },
   calc: it => (getProfile(it.profile) ? compute(buildInput(formFromItem(it))) : { ok: false }),
-  apply: it => { F = formFromItem(it); persistForm(); tab = 'calc'; render(); },
+  apply: it => { F = formFromItem(it); persistForm(); tab = 'calc'; screen = 'calc'; render(); },
   save: it => {
     const form = formFromItem(it), r = compute(buildInput(form)), { p, dimTxt } = labelOf(form);
     if (!r.ok) return;
@@ -255,10 +273,25 @@ document.addEventListener('change', e => {
 });
 
 document.addEventListener('click', async e => {
+  const nb = e.target.closest('[data-cat],[data-pick],[data-fav],[data-recent]');
+  if (nb) {
+    const d = nb.dataset;
+    if (d.cat) { catId = d.cat; screen = 'cat'; render(); window.scrollTo(0, 0); }
+    else if (d.pick) { if (screen === 'calc') commitRecent(); selectProfile(d.pick); }
+    else if (d.fav) { favs = toggleFav(favs, d.fav); save('favs', favs); render(); }
+    else if (d.recent != null) { const r = recents[+d.recent]; if (r) { F = { ...F, profile: r.profile, mat: r.mat, dimUnit: r.dimUnit, lenUnit: r.lenUnit, len: r.len, qty: r.qty, dims: { ...r.dims } }; if (!basisFor(getProfile(F.profile)).includes(F.basis)) F.basis = 'kg'; persistForm(); screen = 'calc'; render(); window.scrollTo(0, 0); } }
+    return;
+  }
   const b = e.target.closest('[data-tab],[data-act]');
   if (!b) return;
-  if (b.dataset.tab) { tab = b.dataset.tab; render(); return; }
+  if (b.dataset.tab) {
+    if (tab === 'calc') commitRecent();
+    if (b.dataset.tab === 'calc' && tab === 'calc') screen = 'home';   // Hesap'a tekrar dokunmak ana ekrana döndürür
+    tab = b.dataset.tab; render(); return;
+  }
   const a = b.dataset.act, id = b.dataset.id;
+  if (a === 'home') { commitRecent(); screen = 'home'; render(); window.scrollTo(0, 0); return; }
+  if (a === 'voice') { openVoice(); return; }
   if (a === 'toquote' && lastRes) {
     addQuoteItem(itemFromForm(F, lastRes), quoteCtx());
     b.textContent = '✓ ' + t('q_added'); setTimeout(() => render(), 900);
@@ -280,7 +313,7 @@ document.addEventListener('click', async e => {
     try { await navigator.clipboard.writeText(lastText); b.textContent = '✓ ' + t('copied'); setTimeout(() => render(), 900); } catch { prompt('', lastText); }
   } else if (a === 'open') {
     const e2 = getHistory().find(x => x.id === id);
-    if (e2) { F = { ...defForm(), ...e2.form }; persistForm(); tab = 'calc'; render(); }
+    if (e2) { F = { ...defForm(), ...e2.form }; persistForm(); tab = 'calc'; screen = 'calc'; render(); }
   } else if (a === 'del') { delHistory(id); render(); }
   else if (a === 'clear') { if (confirm(t('confirm_clear'))) { clearHistory(); render(); } }
   else if (a === 'export') {
