@@ -109,7 +109,7 @@ textarea:focus{outline:none;border-color:var(--acc)}
 .tile .star{position:absolute;top:2px;right:2px}
 .cathead{margin-bottom:4px}.cathead .btn{flex:none;min-height:44px}
 .shapestrip{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;margin:0 -4px 6px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:thin}
-.shapestrip#strip{position:sticky;top:55px;z-index:4;background:var(--bg);padding-top:6px}
+.shapestrip#strip{position:sticky;top:var(--topH,52px);z-index:4;background:var(--bg);padding-top:6px}
 .sc{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:4px;width:76px;padding:6px 4px;background:var(--card);border:1.5px solid var(--line);border-radius:12px;color:var(--mut);font:inherit;font-size:11px;cursor:pointer;scroll-snap-align:center}
 .sc span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sc.on{border-color:var(--acc);color:var(--fg);box-shadow:0 0 0 2px #f5a21a44}

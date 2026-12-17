@@ -161,6 +161,9 @@ function setView() {
 function applyTheme() {
   document.documentElement.dataset.theme = S.theme;
 }
+/** Yapışkan şerit başlığın hemen altına otursun (iPhone çentik payı dahil). */
+const setTopH = () => { const h = document.querySelector('.top'); if (h) document.documentElement.style.setProperty('--topH', (h.getBoundingClientRect().height - 1) + 'px'); };
+window.addEventListener('resize', setTopH);
 const recentLabel = e => { const { p, dimTxt } = labelOf(e); return `${dimTxt} · ${tx(getMaterial(e.mat))}`; };
 /** Hesap ekranından ayrılırken geçerli sonucu "son kullanılanlar"a yazar. */
 function commitRecent() {
@@ -186,6 +189,7 @@ function render() {
   const onCalc = tab === 'calc' && screen === 'calc';
   if (onCalc) { updateResults(); const st = $('#strip'), on = st && st.querySelector('.on'); if (on) st.scrollLeft = on.offsetLeft - (st.clientWidth - on.offsetWidth) / 2; }
   $('#fab').hidden = !(FLAGS.voice && tab === 'calc' && screen !== 'home');
+  setTopH();
 }
 
 // ---------- Sesli giriş entegrasyonu ----------
