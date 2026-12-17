@@ -177,7 +177,7 @@ function selectProfile(id) {
 }
 function render() {
   setLang(S.lang); applyTheme();
-  document.title = 'ProCalc';
+  document.title = 'ProCalc'; $('#fab').setAttribute('aria-label', t('voice_title'));
   $('#nav').innerHTML = [['calc', '⚖', 'tab_calc'], FLAGS.cutting && ['cut', '✂', 'tab_cut'], FLAGS.quotes && ['quote', '🧾', 'tab_quote'], ['hist', '🕘', 'tab_hist'], ['set', '⚙', 'tab_set']].filter(Boolean)
     .map(([id, ic, k]) => `<button class="${tab === id ? 'on' : ''}" data-tab="${id}"><span>${ic}</span>${t(k)}</button>`).join('');
   if (tab === 'cut') renderCut($('#view'), { ctx: () => quoteCtx(), addFire: (cost, cur) => addQuoteFire(cost, cur, quoteCtx()), kgPerM: () => { const r = compute(buildInput()); return r.ok ? r.kgPerM : null; } });
