@@ -6,6 +6,8 @@ import { preview } from './preview.js';
 import { FLAGS } from './features.js';
 import { initVoice, openVoice } from './voice-ui.js';
 import { renderCut } from './cutting-ui.js';
+import { fetchRates } from './rates.js';
+import { APP_VERSION } from './version.js';
 import { renderQuote, addQuoteItem, addQuoteFire } from './quote-ui.js';
 
 const $ = s => document.querySelector(s);
@@ -18,6 +20,7 @@ S.rates = { ...DEFAULT_RATES, ...S.rates };
 // Eski yer tutucu kurlar (40/46) kayıtlıysa ve kullanıcı değiştirmediyse güncel varsayılana geçir
 if (!S.ratesDate && S.rates.USD === OLD_PLACEHOLDER_RATES.USD && S.rates.EUR === OLD_PLACEHOLDER_RATES.EUR) { S.rates = { ...DEFAULT_RATES }; }
 S.company = { ...defSettings.company, ...S.company };
+const fmtDate = iso => { const [y, m, d] = String(iso).split('-'); return `${d}.${m}.${y}`; };
 const persistSettings = () => save('settings', S);
 
 const defDims = pid => {
@@ -134,8 +137,11 @@ function setView() {
     <label class="fld"><span>${t('co_phone')}</span><input data-co="phone" inputmode="tel" value="${esc(S.company.phone)}" autocomplete="off"></label></div>
     <div class="btns">${S.company.logo ? `<img class="logoprev" src="${esc(S.company.logo)}" alt=""><button class="btn danger" data-act="rmlogo">${t('co_logo_rm')}</button>` : `<label class="btn" for="logo">${t('co_logo')}</label>`}<input id="logo" type="file" accept="image/*" hidden></div>
   </section>
-  <section class="card"><h3>${t('rates')}</h3><p class="hint">${t('rate_note')} ${t('rate_date')}: ${esc(S.ratesDate || RATES_DATE)}</p>
+  <section class="card"><h3>${t('rates')}</h3><p class="hint">${t('rate_note')}</p>
     <div class="row2">${['USD', 'EUR'].map(c => `<label class="fld"><span>${c} → TRY</span><input data-r="${c}" inputmode="decimal" value="${esc(S.rates[c])}"></label>`).join('')}</div>
+    <p class="hint" id="ratemeta">${t('rate_last')}: ${esc(fmtDate(S.ratesDate || RATES_DATE))} · ${t(S.ratesSrc === 'net' ? 'rate_src_net' : S.ratesSrc === 'manual' ? 'rate_src_manual' : 'rate_src_def')}</p>
+    <div class="btns"><button class="btn" data-act="fetchrates">🌐 ${t('rate_fetch')}</button></div>
+    <p class="hint" id="ratemsg" aria-live="polite"></p>
   </section>
   <section class="card"><h3>${t('densities')}</h3><p class="hint">${t('density_note')}</p>
     <div class="grid">${MATERIALS.map(m => `<label class="fld"><span>${esc(tx(m))}</span><input data-den="${m.id}" inputmode="decimal" placeholder="${m.d}" value="${esc(S.densities[m.id] ?? '')}"></label>`).join('')}</div>
@@ -144,7 +150,8 @@ function setView() {
     <button class="btn" data-act="export">${t('export')}</button>
     <label class="btn" for="imp">${t('import')}</label><input id="imp" type="file" accept="application/json" hidden>
     <button class="btn" data-act="resetdens">${t('reset')}</button></div>
-    <p class="hint">${t('coming')}<br>${t('pro_note')}</p></section>`;
+    <p class="hint">${t('coming')}<br>${t('pro_note')}</p>
+    <p class="hint ver">ProCalc v${APP_VERSION}</p></section>`;
 }
 
 // ---------- Kabuk ----------
@@ -224,7 +231,7 @@ document.addEventListener('input', e => {
   const el = e.target;
   if (el.dataset.d) { F.dims[el.dataset.d] = el.value; persistForm(); updateResults(); }
   else if (el.dataset.k && el.tagName === 'INPUT') { F[el.dataset.k] = el.value; persistForm(); updateResults(); }
-  else if (el.dataset.r) { const v = parseNum(el.value); if (v > 0) { S.rates[el.dataset.r] = v; S.ratesDate = new Date().toISOString().slice(0, 10); persistSettings(); } }
+  else if (el.dataset.r) { const v = parseNum(el.value); if (v > 0) { S.rates[el.dataset.r] = v; S.ratesDate = new Date().toISOString().slice(0, 10); S.ratesSrc = 'manual'; persistSettings(); const m = $('#ratemeta'); if (m) m.textContent = `${t('rate_last')}: ${fmtDate(S.ratesDate)} · ${t('rate_src_manual')}`; } }
   else if (el.dataset.den) { S.densities[el.dataset.den] = el.value; persistSettings(); }
   else if (el.dataset.co) { S.company[el.dataset.co] = el.value; persistSettings(); }
 });
@@ -255,6 +262,14 @@ document.addEventListener('click', async e => {
   if (a === 'toquote' && lastRes) {
     addQuoteItem(itemFromForm(F, lastRes), quoteCtx());
     b.textContent = '✓ ' + t('q_added'); setTimeout(() => render(), 900);
+  } else if (a === 'fetchrates') {
+    const msg = $('#ratemsg'); b.disabled = true; msg.textContent = t('rate_fetching');
+    try {
+      const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 10000);
+      const r = await fetchRates(fetch, ctl.signal); clearTimeout(to);
+      S.rates = { ...S.rates, ...r }; S.ratesDate = new Date().toISOString().slice(0, 10); S.ratesSrc = 'net'; persistSettings();
+      render(); const m2 = $('#ratemsg'); if (m2) m2.textContent = `✓ ${t('rate_ok')}: USD ${r.USD}, EUR ${r.EUR}`;
+    } catch { msg.textContent = t('rate_fail'); b.disabled = false; }
   } else if (a === 'rmlogo') { S.company.logo = ''; persistSettings(); render(); }
   else if (a === 'save' && lastRes) {
     const p = getProfile(F.profile);
