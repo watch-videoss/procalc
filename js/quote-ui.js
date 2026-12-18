@@ -2,6 +2,7 @@
 import { calcQuote, quoteNo, validUntil } from './quote.js';
 import { parseNum, fmt, convertMoney } from './calc.js';
 import { validateQuote, leakCheck } from './guard.js';
+import { APP_VERSION } from './version.js';
 import { CURRENCIES } from './data.js';
 import { t, getLang } from './i18n.js';
 import { load, save } from './store.js';
@@ -91,6 +92,7 @@ function savedHtml() {
 
 // ---------- Görünümler ----------
 const EX = { labor: 'q_labor', shipping: 'q_ship', fire: 'q_fire_line' };
+const BRAND = `ProCalc · v${APP_VERSION}`;   // evrak, WhatsApp ve paylaşım kartlarında aynı marka satırı
 const money = (n, cur) => `${fmt(n, 2, getLang())} ${cur}`;
 const dateStr = d => d.toLocaleDateString(getLang() === 'tr' ? 'tr-TR' : 'en-GB');
 
@@ -105,7 +107,7 @@ function extHtml(q, c, ctx) {
     ${c.discount > 0 ? `<div><span>${t('q_discount')} (%${fmt(c.discountPct, 2, lang)})</span><b>− ${money(c.discount, c.cur)}</b></div>` : ''}
     ${c.vatPct > 0 ? `<div><span>${t('q_vat')} (%${fmt(c.vatPct, 2, lang)})</span><b>${money(c.vat, c.cur)}</b></div>` : ''}
     <div class="grand"><span>${t('q_total')}</span><b>${money(c.total, c.cur)}</b></div></div>
-    <p class="qnote">${t('q_valid_until')}: ${dateStr(validUntil(q.ts, q.validDays))}</p>${q.notes ? `<p class="qnote">${esc(q.notes).replace(/\n/g, '<br>')}</p>` : ''}</div>`;
+    <p class="qnote">${t('q_valid_until')}: ${dateStr(validUntil(q.ts, q.validDays))}</p>${q.notes ? `<p class="qnote">${esc(q.notes).replace(/\n/g, '<br>')}</p>` : ''}<p class="qbrand">${BRAND}</p></div>`;
 }
 
 function intHtml(q, c) {
@@ -131,6 +133,7 @@ function textOf(q, c, ctx) {
   if (c.vatPct > 0) L.push(`${t('q_vat')} (%${fmt(c.vatPct, 2, getLang())}): ${f(c.vat)} ${c.cur}`);
   L.push(`*${t('q_total')}: ${f(c.total)} ${c.cur}*`, `${t('q_valid_until')}: ${dateStr(validUntil(q.ts, q.validDays))}`);
   if (q.notes) L.push('', q.notes);
+  L.push('', `_${BRAND}_`);
   return L.join('\n');
 }
 

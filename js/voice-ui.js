@@ -82,14 +82,15 @@ function topHtml(it) {
   const miss = missingOf(it);
   const sub = [p && (p.kind === 'lin' || p.kind === 'std') ? `${it.lenMm > 0 ? fmt(it.lenMm / 1000, 3, lang) : '?'} m` : null, `${it.qty || '?'} ${t('pc')}`, tx(MATERIALS.find(m => m.id === it.mat))].filter(Boolean).join(' · ');
   const w = r.ok && !probs(it).length ? (r.totalKg >= 1000 ? `${fmt(r.totalKg / 1000, 3, lang)} ${t('ton')}` : `${fmt(r.totalKg, 2, lang)} kg`) : '—';
-  return `<div class="vt1">${esc(titleOf(it))}</div><div class="vt2">${esc(sub)}</div>
+  const st = miss.length || probs(it).length ? `<span class="vst bad">⚠ ${t('missing')}</span>` : `<span class="vst ok">✓ ${t('ready')}</span>`;
+  return `${st}<div class="vt1">${esc(titleOf(it))}</div><div class="vt2">${esc(sub)}</div>
     <div class="vw"><span>${t('total_weight')}</span><b>${w}</b>${r.ok && r.cost ? `<em>${fmt(r.cost.total, 2, lang)} ${r.cost.cur}</em>` : ''}</div>
     ${miss.length ? `<div class="warn">⚠ ${t('missing')}: ${miss.map(k => fieldName(it, k)).join(', ')}</div>` : (it.qtyDefault ? `<div class="hint">${t('qty_default')}</div>` : '')}
     ${probs(it).map(m => `<div class="warn bad" role="alert">⚠ ${esc(m)}</div>`).join('')}`;
 }
 function btnsHtml(it, i) {
   const dis = missingOf(it).length || probs(it).length ? 'disabled' : '';
-  return `<button class="btn pri" data-v="apply" data-i="${i}" ${dis}>${t('to_form')}</button><button class="btn" data-v="save" data-i="${i}" ${dis}>${t('save')}</button>${cb.quote ? `<button class="btn" data-v="quote" data-i="${i}" ${dis}>🧾 ${t('q_add')}</button>` : ''}`;
+  return `<button class="btn pri" data-v="apply" data-i="${i}" ${dis}>✓ ${t('to_form')}</button><button class="btn" data-v="save" data-i="${i}" ${dis}>${t('save')}</button>${cb.quote ? `<button class="btn" data-v="quote" data-i="${i}" ${dis}>🧾 ${t('q_add')}</button>` : ''}`;
 }
 
 function cardHtml(it, i) {

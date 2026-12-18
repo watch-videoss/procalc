@@ -22,3 +22,17 @@ test('sw.js ASSETS: tüm js, css ve trap/guard/blackbox dahil', () => {
 test('müşteri çıktısı üreten dosyalar sızıntı kontrolünü kullanır', () => {
   assert.match(rd('js/quote-ui.js'), /leakCheck/); assert.match(rd('js/quote-ui.js'), /leak_confirm/);
 });
+
+test('renk token\'ları: palet yalnız tepe bloğunda, kontrol kenarlığı ve odak ≥3:1', () => {
+  const css = rd('css/app.css'), head = css.split('*{box-sizing')[0];
+  assert.equal(/#[0-9a-f]{3,8}\b/i.test(css.slice(head.length).replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter(l => /^(input|select|textarea|\.btn|\.warn|\.fld|\.sheet|\.mic|\.vst|\.vbtns)/.test(l)).join('\n')), false, 'kontrol/uyarı kurallarında sabit hex var');
+  const L = h => { const c = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+  const cr = (a, b) => (Math.max(L(a), L(b)) + .05) / (Math.min(L(a), L(b)) + .05);
+  const themes = { dark: head.match(/:root\{([^}]*)\}/)[1], light: head.match(/data-theme=light\]\{([^}]*)\}/)[1] };
+  for (const [n, blk] of Object.entries(themes)) {
+    const v = k => { const h = blk.match(new RegExp('--' + k + ':(#[0-9a-f]{3,6})\\b', 'i'))[1]; return h.length === 4 ? '#' + [...h.slice(1)].map(c => c + c).join('') : h; };
+    for (const s of ['bg', 'card', 'in']) { assert.ok(cr(v('bd'), v(s)) >= 3, `${n}: bd/${s}`); assert.ok(cr(v('focus'), v(s)) >= 3, `${n}: focus/${s}`); }
+    assert.ok(cr(v('fg'), v('bg')) >= 7 && cr(v('mut'), v('card')) >= 4.5 && cr(v('warn'), v('card')) >= 4.5 && cr(v('acct'), v('card')) >= 4.5, n + ': metin kontrastı');
+    assert.ok(cr(v('okfg'), v('ok')) >= 4.5 && cr(v('accfg'), v('acc')) >= 4.5, n + ': dolu düğme metni');
+  }
+});
