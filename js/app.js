@@ -202,7 +202,7 @@ function selectProfile(id) {
 }
 function render() {
   setLang(S.lang); applyTheme();
-  document.title = 'ProCalc'; $('#fab').setAttribute('aria-label', t('voice_title'));
+  document.title = 'ProCalc — ' + t('tagline'); $('#tagline').textContent = t('tagline'); $('#fab').setAttribute('aria-label', t('voice_title'));
   document.documentElement.setAttribute('data-screen', tab + (tab === 'calc' ? '/' + screen : ''));   // kara kutu için
   $('#nav').innerHTML = [['calc', '⚖', 'tab_calc'], FLAGS.cutting && ['cut', '✂', 'tab_cut'], FLAGS.quotes && ['quote', '🧾', 'tab_quote'], ['hist', '🕘', 'tab_hist'], ['set', '⚙', 'tab_set']].filter(Boolean)
     .map(([id, ic, k]) => `<button class="${tab === id ? 'on' : ''}" data-tab="${id}"><span>${ic}</span>${t(k)}</button>`).join('');

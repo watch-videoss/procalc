@@ -1,7 +1,7 @@
 {
   "name": "ProCalc",
   "short_name": "ProCalc",
-  "description": "Metal atölyesi için ağırlık, maliyet, kesim fire ve teklif hesabı. Çevrimdışı çalışır.",
+  "description": "ProCalc — Sesli Kesim, Fire & Teklif. Ağırlık, maliyet, kesim firesi ve teklif; çevrimdışı çalışır.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
