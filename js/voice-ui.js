@@ -52,9 +52,9 @@ function toggleMic() {
     ta.value = (base + txt).trim();
     parseNow();
   };
-  rec.onerror = e => setStat(e.error === 'not-allowed' ? t('mic_denied') : e.error === 'no-speech' ? t('no_speech_heard') : String(e.error));
+  rec.onerror = e => setStat(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? t('mic_denied') : e.error === 'no-speech' ? t('no_speech_heard') : e.error === 'aborted' ? t('voice_hint') : t('mic_fail'));   // ham hata kodu gösterme
   rec.onend = () => { rec = null; root.querySelector('.mic')?.classList.remove('on'); if (root.querySelector('#vstat')?.textContent === t('listening')) setStat(t('voice_hint')); };
-  try { rec.start(); root.querySelector('.mic')?.classList.add('on'); setStat(t('listening')); } catch { rec = null; }
+  try { rec.start(); root.querySelector('.mic')?.classList.add('on'); setStat(t('listening')); } catch { rec = null; setStat(t('mic_fail')); }
 }
 
 // ---------- Ayrıştırma ve kartlar ----------

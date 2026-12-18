@@ -36,3 +36,9 @@ test('renk token\'ları: palet yalnız tepe bloğunda, kontrol kenarlığı ve o
     assert.ok(cr(v('okfg'), v('ok')) >= 4.5 && cr(v('accfg'), v('acc')) >= 4.5, n + ': dolu düğme metni');
   }
 });
+
+test('yazdır müşteri görünümünden üretilir (iç görünüm değil) ve hata yakalanır', () => {
+  const src = rd('js/quote-ui.js'), line = src.split('\n').find(l => l.includes("a === 'print'"));
+  assert.match(line, /extHtml\(/); assert.doesNotMatch(line, /intHtml\(/); assert.match(line, /catch/);
+  assert.doesNotMatch(rd('js/voice-ui.js'), /String\(e\.error\)/, 'ham mikrofon hata kodu gösterilmemeli');
+});

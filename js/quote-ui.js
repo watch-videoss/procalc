@@ -92,6 +92,7 @@ function savedHtml() {
 
 // ---------- Görünümler ----------
 const EX = { labor: 'q_labor', shipping: 'q_ship', fire: 'q_fire_line' };
+function warnBtn(b, msg) { b.textContent = '⚠ ' + msg; b.classList.add('danger'); setTimeout(() => host && renderQuote(host), 3000); }
 const BRAND = `ProCalc · v${APP_VERSION}`;   // evrak, WhatsApp ve paylaşım kartlarında aynı marka satırı
 const money = (n, cur) => `${fmt(n, 2, getLang())} ${cur}`;
 const dateStr = d => d.toLocaleDateString(getLang() === 'tr' ? 'tr-TR' : 'en-GB');
@@ -199,7 +200,7 @@ document.addEventListener('click', async e => {
     if (leakOf(Q, c, ctx).any && !confirm(t('leak_confirm'))) return;   // müşteri çıktısında iç bilgi şüphesi
     if (a === 'wa') window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
     else if (a === 'copy') { try { await navigator.clipboard.writeText(text); flash(t('copied')); } catch { prompt('', text); } }
-    else if (a === 'share') { try { await navigator.share({ title: `${t('q_title')} ${Q.no}`, text }); } catch { /* iptal */ } }
-    else if (a === 'print') { document.getElementById('pdoc').innerHTML = extHtml(Q, c, ctx); window.print(); }
+    else if (a === 'share') { try { await navigator.share({ title: `${t('q_title')} ${Q.no}`, text }); } catch (err) { if (err?.name !== 'AbortError') warnBtn(b, t('share_fail')); } }   // iptal sessiz, gerçek hata uyarılır
+    else if (a === 'print') { try { document.getElementById('pdoc').innerHTML = extHtml(Q, c, ctx); window.print(); } catch { warnBtn(b, t('print_fail')); } }
   }
 });
