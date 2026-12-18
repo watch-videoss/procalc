@@ -87,7 +87,14 @@ export function validateQuote(q, rates) {
 
 // ---------- Müşteri çıktısı sızıntı kontrolü ----------
 // Müşteri metninde (kalem adı, not, müşteri/firma adı dahil) iç bilgi ihtimali: yasak sözcük veya iç tutar.
-const WORDS = /(^|[^\p{L}])(maliyet\p{L}*|marj\p{L}*|kâr\p{L}*|alış|alis|cost\p{L}*|margin\p{L}*|profit\p{L}*|markup|iç görünüm)(?=[^\p{L}]|$)/giu;
+// Tam sözcük eşleşmesi: "Marjinal", "Marginal", "Alış Ticaret", "Karşılama", "Kar Metal" yanlış alarm vermez.
+// kâr (şapkalı) her çekimiyle; kar yalnız "kar payı/oranı/marjı…", "net/brüt kar", "kar:", "kar %", "kar 200" bağlamında.
+const WORDS = new RegExp('(^|[^\\p{L}])(' + [
+  'maliyet\\p{L}*', 'marj(?:ı|ın|ım|ımız|lar)?', 'kâr\\p{L}*', 'cost\\p{L}*', 'margins?', 'profit(?:s|ability)?', 'markup', 'iç görünüm',
+  'al[ıi][sş](?=\\s*[:=]?\\s*\\d|\\s+(?:fiyat|maliyet|tutar|bedel))',
+  '(?:net|brüt|brut)\\s+kar(?:ı|ın|ım)?',
+  'kar(?=\\s+(?:payı|payım|oranı|marjı|tutarı|yüzdesi)|\\s*[:=%]|\\s*\\d)',
+].join('|') + ')(?=[^\\p{L}]|$)', 'giu');
 
 function numberCandidates(tok) {
   const c = new Set();

@@ -42,3 +42,7 @@ test('yazdır müşteri görünümünden üretilir (iç görünüm değil) ve ha
   assert.match(line, /extHtml\(/); assert.doesNotMatch(line, /intHtml\(/); assert.match(line, /catch/);
   assert.doesNotMatch(rd('js/voice-ui.js'), /String\(e\.error\)/, 'ham mikrofon hata kodu gösterilmemeli');
 });
+
+test('tanı kaydı: caches yoksa dizi üzerinde .catch çağrılmaz (Promise.resolve fallback)', () => {
+  const src = rd('js/app.js'); assert.match(src, /Promise\.resolve\(\[\]\)\)\.catch/); assert.doesNotMatch(src, /: \[\]\)\.catch/);
+});

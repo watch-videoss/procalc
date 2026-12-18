@@ -110,3 +110,12 @@ test('sızıntı: gerçek müşteri metni (normal teklif) temiz; 10 altı rakaml
   assert.equal(leakCheck(text, sec, vis).any, false);
   assert.equal(leakCheck('', sec, vis).any, false); assert.equal(leakCheck(undefined).any, false);
 });
+
+test('sızıntı v17: marjinal/alış/marginal yanlış alarm vermez', () => {
+  for (const ok of ['Marjinal Demir A.Ş.', 'Alış Ticaret Ltd', 'Alış Veriş Metal', 'Marginal Metal', 'Kar Metal San.', 'Karşılama Demir', 'Profil Kesim Atölyesi', 'Karbon çelik 3 mm', 'Alışveriş']) assert.equal(leakCheck(ok).any, false, ok);
+});
+
+test('sızıntı v17: kar / kar payı / alış tutarı yakalanır', () => {
+  for (const bad of ['kar payı %15', 'Kar oranı 20', 'net kar 200', 'Brüt kar: 500', 'KAR: 50', 'kar %12', 'kar 250 TL', 'alış 908', 'Alış fiyatı 90', 'alış: 90', 'Marjımız yüzde 15', 'marj %15', 'Net kâr 200', 'margin 20%', 'purchase cost 10']) assert.equal(leakCheck(bad).any, true, bad);
+  assert.ok(leakCheck('kar payı').words.includes('kar'));
+});

@@ -322,7 +322,7 @@ document.addEventListener('click', async e => {
   if (a === 'home') { commitRecent(); screen = 'home'; render(); window.scrollTo(0, 0); return; }
   if (a === 'voice') { openVoice(); return; }
   if (a === 'diagcopy') {
-    const de = document.documentElement, keys = await (window.caches ? caches.keys() : []).catch(() => []);
+    const de = document.documentElement, keys = await (window.caches ? caches.keys() : Promise.resolve([])).catch(() => []);
     const text = formatReport(readLog(), { swCache: keys.filter(k => k.startsWith('procalc-')).join(',') || 'yok', lang: de.lang, screen: de.getAttribute('data-screen'), vw: innerWidth, vh: innerHeight, dpr: devicePixelRatio, online: navigator.onLine, standalone: matchMedia('(display-mode: standalone)').matches || navigator.standalone === true, ua: navigator.userAgent });
     try { await navigator.clipboard.writeText(text); b.classList.add('done'); b.textContent = '✓ ' + t('diag_copied'); } catch { prompt('', text); }
     return;
