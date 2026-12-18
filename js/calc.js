@@ -1,5 +1,6 @@
 // Saf hesap motoru (DOM yok, Node'da test edilebilir). Tüm iç ölçüler mm.
 import { MATERIALS, PROFILES, STD, STEEL_D, DEFAULT_RATES } from './data.js';
+import { angleCatalogKgPerM } from './catalog.js';
 
 export const UNITS = { mm: 1, cm: 10, m: 1000 };
 
@@ -60,11 +61,15 @@ export function compute(inp) {
       for (const fd of p.fields) if (!(dims[fd.k] > 0)) return bad;
       const area = AREA[p.id](dims);
       if (!(area > 0)) return bad;
-      out.kgPerM = area * d * 1e-3;
+      // Önce katalog (yarıçaplı gerçek değer), eşleşme yoksa sade geometri formülü
+      const cat = p.id === 'angle' ? angleCatalogKgPerM(dims.a, dims.b, dims.t) : null;
+      out.kgPerM = cat != null ? cat * d / STEEL_D : area * d * 1e-3;
+      out.src = cat != null ? 'catalog' : 'formula';
     } else {
       const base = STD[p.std].sizes[dims.size];
       if (!base) return bad;
       out.kgPerM = base * d / STEEL_D;
+      out.src = 'catalog';
     }
     unitKg = out.kgPerM * L / 1000;
     pieceLenMm = L;
