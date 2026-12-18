@@ -1,6 +1,7 @@
 // Teklif sekmesi: kalemler, ek ücretler, iç/dış görünüm, paylaşım, yazdır, kayıtlı teklifler.
 import { calcQuote, quoteNo, validUntil } from './quote.js';
 import { parseNum, fmt, convertMoney } from './calc.js';
+import { validateQuote, leakCheck } from './guard.js';
 import { CURRENCIES } from './data.js';
 import { t, getLang } from './i18n.js';
 import { load, save } from './store.js';
@@ -59,6 +60,7 @@ export function renderQuote(hostEl, ctxFn) {
     <label class="chk"><input type="checkbox" data-qs="fireShow" ${Q.fireShow ? 'checked' : ''}> ${t('q_fire_show')}</label>
     <label class="fld" style="margin-top:10px"><span>${t('q_notes')}</span><textarea data-qs="notes" rows="2">${esc(Q.notes)}</textarea></label></section>
   <div class="seg"><button class="${mode === 'ext' ? 'on' : ''}" data-qb="mode-ext">${t('q_ext')}</button><button class="${mode === 'int' ? 'on' : ''}" data-qb="mode-int">${t('q_int')}</button></div>
+  <div id="qwarn" aria-live="polite"></div>
   <section class="card" id="qres"></section>
   <div class="btns"><button class="btn pri" data-qb="wa">${t('q_wa')}</button><button class="btn" data-qb="copy">${t('q_copy')}</button>
     ${navigator.share ? `<button class="btn" data-qb="share">${t('q_share')}</button>` : ''}<button class="btn" data-qb="print">${t('q_print')}</button></div>
@@ -141,6 +143,20 @@ function update() {
     host.querySelector(`[data-row="${i}"]`)?.classList.toggle('miss', !l.priced);
   });
   el.innerHTML = mode === 'int' ? intHtml(Q, c) : extHtml(Q, c, ctx);
+  const w = host.querySelector('#qwarn'); if (!w) return;
+  const iss = validateQuote(Q, ctx.rates), msgs = iss.map(i => (i.lvl === 'err' ? '⚠ ' : '⚠ ') + issueText(i));
+  if (c.lines.length && c.profit < 0 && c.net > 0) msgs.push('⚠ ' + t('g_loss'));
+  const lk = leakOf(Q, c, ctx);
+  w.innerHTML = msgs.map(m => `<div class="warn${iss.length ? ' bad' : ''}" role="alert">${esc(m)}</div>`).join('')
+    + (lk.any ? `<div class="warn bad" role="alert"><b>⚠ ${t('leak_title')}</b><br>${lk.words.length ? `${t('leak_word')}: ${esc(lk.words.join(', '))}<br>` : ''}${lk.numbers.length ? `${t('leak_num')}: ${esc(lk.numbers.join(', '))}<br>` : ''}<small>${t('leak_hint')}</small></div>` : '');
+}
+const QL = { labor: 'q_labor', shipping: 'q_ship', fire: 'q_fire' };
+const issueText = i => t(i.code).replace('{f}', QL[i.f] ? t(QL[i.f]) : i.f).replace('{x}', i.x ?? '');
+/** Müşteriye giden tüm metinde iç bilgi (maliyet/marj sözcüğü veya iç tutar) var mı. */
+function leakOf(q, c, ctx) {
+  const visible = [...c.lines.flatMap(l => [l.sell, l.unitSell]), ...c.extras.map(e => e.sell), c.priced, c.discount, c.net, c.vat, c.total];
+  const secret = [c.materialCost, c.fireCost, c.baseCost, c.marginAmt, c.profit, ...c.lines.flatMap(l => [l.cost, l.qty > 0 ? l.cost / l.qty : 0]), ...c.extras.map(e => e.cost)];
+  return leakCheck(textOf(q, c, ctx), secret, visible);
 }
 
 // ---------- Olaylar (yalnız data-qs / data-qi / data-qb) ----------
@@ -177,6 +193,7 @@ document.addEventListener('click', async e => {
   } else if (a === 'delsaved') { save('quotes', load('quotes', []).filter(x => x.id !== b.dataset.qid)); renderQuote(host); }
   else {
     const c = calcQuote(Q, ctx.rates, Q.cur), text = textOf(Q, c, ctx);
+    if (leakOf(Q, c, ctx).any && !confirm(t('leak_confirm'))) return;   // müşteri çıktısında iç bilgi şüphesi
     if (a === 'wa') window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
     else if (a === 'copy') { try { await navigator.clipboard.writeText(text); flash(t('copied')); } catch { prompt('', text); } }
     else if (a === 'share') { try { await navigator.share({ title: `${t('q_title')} ${Q.no}`, text }); } catch { /* iptal */ } }

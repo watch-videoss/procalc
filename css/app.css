@@ -120,3 +120,4 @@ svg .grid{stroke:var(--in)!important;stroke-width:2.2}
 .sc.rc{width:124px}.sc .rn{color:var(--fg);font-weight:600;font-size:12px}
 
 .btn.done,.btn.done:disabled{background:var(--ok);border-color:var(--ok);color:#fff;opacity:1}
+.warn.bad{border-color:var(--warn);background:#ff8a5c1a;color:var(--fg)}.warn.bad ul{margin:6px 0 0 18px;padding:0}.warn.bad b{color:var(--warn)}

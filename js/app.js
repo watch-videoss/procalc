@@ -8,6 +8,8 @@ import { initVoice, openVoice } from './voice-ui.js';
 import { renderCut } from './cutting-ui.js';
 import { fetchRates } from './rates.js';
 import { APP_VERSION } from './version.js';
+import { validateCalc } from './guard.js';
+import { readLog, clearLog, formatReport, record } from './blackbox.js';
 import { renderQuote, addQuoteItem, addQuoteFire } from './quote-ui.js';
 import { homeView, catView, stripView, shapeHeader, pushRecent, toggleFav, validFavs, validRecents } from './home.js';
 
@@ -21,6 +23,8 @@ S.rates = { ...DEFAULT_RATES, ...S.rates };
 // Eski yer tutucu kurlar (40/46) kayıtlıysa ve kullanıcı değiştirmediyse güncel varsayılana geçir
 if (!S.ratesDate && S.rates.USD === OLD_PLACEHOLDER_RATES.USD && S.rates.EUR === OLD_PLACEHOLDER_RATES.EUR) { S.rates = { ...DEFAULT_RATES }; }
 S.company = { ...defSettings.company, ...S.company };
+// Bozuk/sıfır/boş kur (içe aktarma, elle düzenleme) hesabı sessizce bozmasın: varsayılana dön ve kara kutuya yaz
+for (const c of ['USD', 'EUR']) if (!(Number(S.rates[c]) > 0)) { record('guard', `kur geçersizdi (${c}=${S.rates[c]}), varsayılana döndü`); S.rates[c] = DEFAULT_RATES[c]; }
 const fmtDate = iso => { const [y, m, d] = String(iso).split('-'); return `${d}.${m}.${y}`; };
 const persistSettings = () => save('settings', S);
 
@@ -55,6 +59,14 @@ function buildInput(form) {
     lenMm: parseNum(F.len) * UNITS[F.lenUnit], qty: parseNum(F.qty),
     price: { value: F.price, basis: F.basis, cur: F.cur }, outCur: S.outCur, rates: S.rates,
   };
+}
+/** Doğrulama bulgusunu kullanıcı diliyle yazar. pid: profil (alan adı için). */
+const fieldLabel = (pid, f) => { const fd = getProfile(pid)?.fields?.find(x => x.k === f); return fd ? tx(fd) : ({ len: t('length'), qty: t('qty'), price: t('price'), size: t('size') }[f] || f); };
+const issueMsg = (i, pid) => t(i.code).replace('{f}', fieldLabel(pid, i.f)).replace('{x}', i.x ?? '');
+/** Hatalı alanları kırmızı çerçeveyle işaretler (voice kartındaki .miss ile aynı stil). */
+function markFields(iss) {
+  document.querySelectorAll('#view .fld.miss').forEach(e => e.classList.remove('miss'));
+  for (const i of iss) if (i.lvl === 'err') (document.querySelector(`#view [data-d="${i.f}"],#view [data-k="${i.f}"]`)?.closest('.fld'))?.classList.add('miss');
 }
 const basisFor = p => (p.kind === 'plate' || p.kind === 'mesh' ? ['kg', 'm2', 'pc'] : ['kg', 'm', 'pc']);
 
@@ -99,6 +111,13 @@ function updateResults() {
   const p = getProfile(F.profile), m = getMaterial(F.mat), lang = getLang();
   const r = compute(buildInput());
   const prev = `<div class="prev">${preview(F.profile, p.kind === 'std' ? { size: Number(F.dims.size) } : Object.fromEntries(p.fields.map(f => [f.k, parseNum(F.dims[f.k])])))}</div>`;
+  const iss = validateCalc(buildInput()), errs = iss.filter(i => i.lvl === 'err');
+  markFields(iss);
+  if (errs.length) {   // imkansız/negatif/sıfır giriş: güvenilmez sonucu gösterme
+    lastRes = null; lastText = '';
+    el.innerHTML = `<div class="resrow">${prev}<div class="warn bad" role="alert"><b>${t('g_err_title')}</b><ul>${errs.map(i => `<li>${esc(issueMsg(i, F.profile))}</li>`).join('')}</ul></div></div>`;
+    return;
+  }
   if (!r.ok) { el.innerHTML = `<div class="resrow">${prev}<p class="hint">${t('enter_values')}</p></div>`; lastText = ''; return; }
   const total = r.totalKg >= 1000 ? `${fmt(r.totalKg / 1000, 3, lang)} <small>${t('ton')}</small>` : `${fmt(r.totalKg, 2, lang)} <small>kg</small>`;
   const stat = (k, v) => `<div class="stat"><span>${t(k)}</span><b>${v}</b></div>`;
@@ -111,7 +130,7 @@ function updateResults() {
     h += stat('unit_cost', `${fmt(r.cost.unit, 2, lang)} ${r.cost.cur}`);
     h += `<div class="stat wide"><span>${t('total_cost')}</span><b>${fmt(r.cost.total, 2, lang)} ${r.cost.cur}</b></div>`;
   }
-  h += '</div>' + r.warns.map(w => `<div class="warn">⚠ ${t(w)}</div>`).join('');
+  h += '</div>' + r.warns.map(w => `<div class="warn">⚠ ${t(w)}</div>`).join('') + iss.filter(i => i.lvl === 'warn').map(i => `<div class="warn">⚠ ${esc(issueMsg(i, F.profile))}</div>`).join('');
   h += `<div class="btns"><button class="btn pri" data-act="save">${t('save')}</button><button class="btn" data-act="copy">${t('copy')}</button>${FLAGS.quotes ? `<button class="btn" data-act="toquote">🧾 ${t('q_add')}</button>` : ''}</div>`;
   el.innerHTML = h;
   const dimTxt = p.kind === 'std' ? `${p.tr} ${F.dims.size}` : p.fields.map(f => F.dims[f.k]).join('×') + (p.fields.some(f => f.pct) ? '' : ' ' + F.dimUnit);
@@ -149,6 +168,9 @@ function setView() {
   <section class="card"><h3>${t('densities')}</h3><p class="hint">${t('density_note')}</p>
     <div class="grid">${MATERIALS.map(m => `<label class="fld"><span>${esc(tx(m))}</span><input data-den="${m.id}" inputmode="decimal" placeholder="${m.d}" value="${esc(S.densities[m.id] ?? '')}"></label>`).join('')}</div>
   </section>
+  <section class="card"><h3>${t('diag_title')}</h3><p class="hint">${t('diag_note')}</p>
+    <p class="hint" id="diagmeta">${t('diag_count')}: ${readLog().length}</p>
+    <div class="btns"><button class="btn" data-act="diagcopy">📋 ${t('diag_copy')}</button><button class="btn" data-act="diagclear">${t('diag_clear')}</button></div></section>
   <section class="card"><div class="btns">
     <button class="btn" data-act="export">${t('export')}</button>
     <label class="btn" for="imp">${t('import')}</label><input id="imp" type="file" accept="application/json" hidden>
@@ -181,6 +203,7 @@ function selectProfile(id) {
 function render() {
   setLang(S.lang); applyTheme();
   document.title = 'ProCalc'; $('#fab').setAttribute('aria-label', t('voice_title'));
+  document.documentElement.setAttribute('data-screen', tab + (tab === 'calc' ? '/' + screen : ''));   // kara kutu için
   $('#nav').innerHTML = [['calc', '⚖', 'tab_calc'], FLAGS.cutting && ['cut', '✂', 'tab_cut'], FLAGS.quotes && ['quote', '🧾', 'tab_quote'], ['hist', '🕘', 'tab_hist'], ['set', '⚙', 'tab_set']].filter(Boolean)
     .map(([id, ic, k]) => `<button class="${tab === id ? 'on' : ''}" data-tab="${id}"><span>${ic}</span>${t(k)}</button>`).join('');
   if (tab === 'cut') renderCut($('#view'), { ctx: () => quoteCtx(), addFire: (cost, cur) => addQuoteFire(cost, cur, quoteCtx()), kgPerM: () => { const r = compute(buildInput()); return r.ok ? r.kgPerM : null; } });
@@ -234,6 +257,7 @@ function readLogo(file) {
 initVoice({
   quote: it => { const form = formFromItem(it), r = compute(buildInput(form)); if (r.ok) addQuoteItem(itemFromForm(form, r), quoteCtx()); },
   calc: it => (getProfile(it.profile) ? compute(buildInput(formFromItem(it))) : { ok: false }),
+  issues: it => { if (!getProfile(it.profile)) return []; const f = formFromItem(it); return validateCalc(buildInput(f)).filter(i => i.lvl === 'err' && i.code !== 'g_missing').map(i => issueMsg(i, it.profile)); },
   apply: it => { F = formFromItem(it); persistForm(); tab = 'calc'; screen = 'calc'; render(); },
   save: it => {
     const form = formFromItem(it), r = compute(buildInput(form)), { p, dimTxt } = labelOf(form);
@@ -253,14 +277,15 @@ document.addEventListener('input', e => {
   const el = e.target;
   if (el.dataset.d) { F.dims[el.dataset.d] = el.value; persistForm(); updateResults(); }
   else if (el.dataset.k && el.tagName === 'INPUT') { F[el.dataset.k] = el.value; persistForm(); updateResults(); }
-  else if (el.dataset.r) { const v = parseNum(el.value); if (v > 0) { S.rates[el.dataset.r] = v; S.ratesDate = new Date().toISOString().slice(0, 10); S.ratesSrc = 'manual'; persistSettings(); const m = $('#ratemeta'); if (m) m.textContent = `${t('rate_last')}: ${fmtDate(S.ratesDate)} · ${t('rate_src_manual')}`; } }
+  else if (el.dataset.r) { const v = parseNum(el.value); const rm = $('#ratemsg'); if (!(v > 0)) { el.closest('.fld')?.classList.add('miss'); if (rm) rm.textContent = '⚠ ' + t('rate_inline').replace('{x}', S.rates[el.dataset.r]); } else { el.closest('.fld')?.classList.remove('miss'); if (rm) rm.textContent = ''; } if (v > 0) { S.rates[el.dataset.r] = v; S.ratesDate = new Date().toISOString().slice(0, 10); S.ratesSrc = 'manual'; persistSettings(); const m = $('#ratemeta'); if (m) m.textContent = `${t('rate_last')}: ${fmtDate(S.ratesDate)} · ${t('rate_src_manual')}`; } }
   else if (el.dataset.den) { S.densities[el.dataset.den] = el.value; persistSettings(); }
   else if (el.dataset.co) { S.company[el.dataset.co] = el.value; persistSettings(); }
 });
 
 document.addEventListener('change', e => {
   const el = e.target;
-  if (el.dataset.s) { S[el.dataset.s] = el.value; persistSettings(); render(); }
+  if (el.dataset.r && !(parseNum(el.value) > 0)) { el.value = S.rates[el.dataset.r]; el.closest('.fld')?.classList.remove('miss'); }   // geçersiz kalırsa kayıtlı kura dön
+  else if (el.dataset.s) { S[el.dataset.s] = el.value; persistSettings(); render(); }
   else if (el.dataset.d) { F.dims[el.dataset.d] = el.value; persistForm(); updateResults(); }
   else if (el.dataset.k && el.tagName === 'SELECT') {
     const k = el.dataset.k, v = el.value;
@@ -296,6 +321,13 @@ document.addEventListener('click', async e => {
   const a = b.dataset.act, id = b.dataset.id;
   if (a === 'home') { commitRecent(); screen = 'home'; render(); window.scrollTo(0, 0); return; }
   if (a === 'voice') { openVoice(); return; }
+  if (a === 'diagcopy') {
+    const de = document.documentElement, keys = await (window.caches ? caches.keys() : []).catch(() => []);
+    const text = formatReport(readLog(), { swCache: keys.filter(k => k.startsWith('procalc-')).join(',') || 'yok', lang: de.lang, screen: de.getAttribute('data-screen'), vw: innerWidth, vh: innerHeight, dpr: devicePixelRatio, online: navigator.onLine, standalone: matchMedia('(display-mode: standalone)').matches || navigator.standalone === true, ua: navigator.userAgent });
+    try { await navigator.clipboard.writeText(text); b.classList.add('done'); b.textContent = '✓ ' + t('diag_copied'); } catch { prompt('', text); }
+    return;
+  }
+  if (a === 'diagclear') { clearLog(); const m = $('#diagmeta'); if (m) m.textContent = `${t('diag_count')}: 0`; return; }
   if (a === 'toquote' && lastRes) {
     addQuoteItem(itemFromForm(F, lastRes), quoteCtx());
     b.classList.add('done'); b.textContent = '✓ ' + t('q_added'); setTimeout(() => render(), 900);

@@ -76,17 +76,19 @@ function titleOf(it) {
   return `${tx(p)} ${dm}`;
 }
 
+const probs = it => (cb.issues ? cb.issues(it) : []);
 function topHtml(it) {
   const r = cb.calc(it), p = getProfile(it.profile), lang = getLang();
   const miss = missingOf(it);
   const sub = [p && (p.kind === 'lin' || p.kind === 'std') ? `${it.lenMm > 0 ? fmt(it.lenMm / 1000, 3, lang) : '?'} m` : null, `${it.qty || '?'} ${t('pc')}`, tx(MATERIALS.find(m => m.id === it.mat))].filter(Boolean).join(' · ');
-  const w = r.ok ? (r.totalKg >= 1000 ? `${fmt(r.totalKg / 1000, 3, lang)} ${t('ton')}` : `${fmt(r.totalKg, 2, lang)} kg`) : '—';
+  const w = r.ok && !probs(it).length ? (r.totalKg >= 1000 ? `${fmt(r.totalKg / 1000, 3, lang)} ${t('ton')}` : `${fmt(r.totalKg, 2, lang)} kg`) : '—';
   return `<div class="vt1">${esc(titleOf(it))}</div><div class="vt2">${esc(sub)}</div>
     <div class="vw"><span>${t('total_weight')}</span><b>${w}</b>${r.ok && r.cost ? `<em>${fmt(r.cost.total, 2, lang)} ${r.cost.cur}</em>` : ''}</div>
-    ${miss.length ? `<div class="warn">⚠ ${t('missing')}: ${miss.map(k => fieldName(it, k)).join(', ')}</div>` : (it.qtyDefault ? `<div class="hint">${t('qty_default')}</div>` : '')}`;
+    ${miss.length ? `<div class="warn">⚠ ${t('missing')}: ${miss.map(k => fieldName(it, k)).join(', ')}</div>` : (it.qtyDefault ? `<div class="hint">${t('qty_default')}</div>` : '')}
+    ${probs(it).map(m => `<div class="warn bad" role="alert">⚠ ${esc(m)}</div>`).join('')}`;
 }
 function btnsHtml(it, i) {
-  const dis = missingOf(it).length ? 'disabled' : '';
+  const dis = missingOf(it).length || probs(it).length ? 'disabled' : '';
   return `<button class="btn pri" data-v="apply" data-i="${i}" ${dis}>${t('to_form')}</button><button class="btn" data-v="save" data-i="${i}" ${dis}>${t('save')}</button>${cb.quote ? `<button class="btn" data-v="quote" data-i="${i}" ${dis}>🧾 ${t('q_add')}</button>` : ''}`;
 }
 
@@ -116,7 +118,7 @@ function renderCards() {
   const host = root.querySelector('#vcards');
   const hasText = root.querySelector('#vta').value.trim();
   if (!items.length) { host.innerHTML = hasText ? `<p class="hint pad">${t('nothing_parsed')}</p>` : ''; return; }
-  const ready = items.filter(it => !missingOf(it).length).length;
+  const ready = items.filter(it => !missingOf(it).length && !probs(it).length).length;
   host.innerHTML = (items.length > 1 ? `<div class="btns"><button class="btn" data-v="saveall"${ready ? '' : ' disabled'}>${t('save_all')} (${ready}/${items.length})</button></div>` : '') + items.map(cardHtml).join('');
 }
 
