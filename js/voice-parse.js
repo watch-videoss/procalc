@@ -7,6 +7,24 @@ const ONES = { sıfır: 0, bir: 1, iki: 2, üç: 3, dört: 4, beş: 5, altı: 6,
 const TENS = { on: 10, yirmi: 20, otuz: 30, kırk: 40, elli: 50, altmış: 60, yetmiş: 70, seksen: 80, doksan: 90 };
 const isNumWord = w => w in ONES || w in TENS || w === 'yüz' || w === 'bin' || w === 'yarım' || w === 'buçuk';
 
+// Ekli sayı sözcükleri: yönelme ("kırka", "elliye") ve -lik ("yüzlük"). Açık liste: "one", "birlikte" gibi sözcükler karışmaz.
+const FORMS = { sıfır: 'sıfıra', bir: 'bire birlik', iki: 'ikiye ikilik', üç: 'üçe üçlük', dört: 'dörde dörtlük', beş: 'beşe beşlik', altı: 'altıya altılık',
+  yedi: 'yediye yedilik', sekiz: 'sekize sekizlik', dokuz: 'dokuza dokuzluk', on: 'ona onluk', yirmi: 'yirmiye yirmilik', otuz: 'otuza otuzluk',
+  kırk: 'kırka kırklık', elli: 'elliye ellilik', altmış: 'altmışa altmışlık', yetmiş: 'yetmişe yetmişlik', seksen: 'seksene seksenlik',
+  doksan: 'doksana doksanlık', yüz: 'yüze yüzlük', bin: 'bine binlik' };
+const SUFFIXED = Object.fromEntries(Object.entries(FORMS).flatMap(([w, l]) => l.split(' ').map(x => [x, w])));
+const alt = a => a.sort((x, y) => y.length - x.length).join('|');
+const NUM_TOKEN = new RegExp(`^((?:${alt(Object.keys(FORMS))})*?)(?:(${alt(Object.keys(SUFFIXED))})|(${alt(Object.keys(FORMS))}))([,;.]?)$`);
+/** Ekleri ayırır, bitişik yazımı açar: "yüzyirmiye" → "yüz yirmi |". "|" sayının bittiğini gösterir (kırka kırka üç = 40, 40, 3). */
+function splitNumberWords(str) {
+  return str.split(/\s+/).map(tok => {
+    const m = tok.replace(/'/g, '').match(NUM_TOKEN);
+    if (!m) return tok;
+    const head = m[1].match(new RegExp(alt(Object.keys(FORMS)), 'g')) || [];
+    return [...head, m[2] ? SUFFIXED[m[2]] : m[3], ...(m[2] || m[4] ? ['|'] : [])].join(' ');
+  }).join(' ');
+}
+
 /** "yüz elli" → "150", "iki buçuk" → "2.5", "on iki" → "12" */
 function numberWords(str) {
   const tk = str.split(/\s+/), out = [];
@@ -38,7 +56,7 @@ export function normalize(text) {
   s = s.replace(/(\d)(?:lik|lık|luk|lük|ya|ye|a|e)(?![a-zçğıöşü])/g, '$1'); // 100lük
   s = s.replace(/buçu[kğ][a-zçğıöşü]*/g, 'buçuk');                       // buçukluk, buçuğa
   s = s.replace(/(\d+)(?<![.,]\d+)\s*buçuk/g, '$1.5');                 // 2 buçuk, 6 buçuk metre
-  s = numberWords(s);
+  s = numberWords(splitNumberWords(s)).replace(/\s*\|/g, '');
   s = s.replace(/(\d)\s*[x×*]\s*(?=\d)/g, '$1 ');                      // 40x40x3
   s = s.replace(/(\d)\s+(?:a|e|ya|ye|x|ile|çarpı)\s+(?=\d)/g, '$1 ');    // 40 a 40
   return s.replace(/\s+/g, ' ').trim();

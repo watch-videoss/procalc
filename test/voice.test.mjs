@@ -58,3 +58,46 @@ test('rakam + buçuk: 2 buçuk mm ve 6 buçuk metre', () => {
   eq(one("40'a 40'a 2 buçukluk kutu 6 metre 4 adet"), { dims: { a: 40, b: 40, t: 2.5 }, lenMm: 6000, qty: 4 });
   eq(one('40x40x3 kutu altı buçuk metre 10 adet'), { lenMm: 6500 });
 });
+
+test('yazıyla ekli sayılar rakamla söylenenle aynı sonucu verir', () => {
+  for (const [w, d] of [
+    ['kırka kırka üç kutu profil, altı buçuk metre, on adet', "40'a 40'a 3 kutu profil 6,5 metre 10 adet"],
+    ['kırka kırka iki buçuk kutu altı metre on iki adet', "40'a 40'a 2,5 kutu 6 metre 12 adet"],
+    ['yüz yirmiye seksene dört kutu profil on iki metre yirmi beş adet', "120'ye 80'e 4 kutu profil 12 metre 25 adet"],
+    ['yüzyirmiye seksene dört kutu profil oniki metre yirmibeş adet', "120'ye 80'e 4 kutu profil 12 metre 25 adet"],
+    ['elliye elliye beş köşebent altı metre üç adet', "50'ye 50'ye 5 köşebent 6 metre 3 adet"],
+    ["kırk'a yirmi'ye iki kutu altı metre bir adet", "40'a 20'ye 2 kutu 6 metre 1 adet"],
+    ['kırka, kırka, üç kutu, altı metre, beş adet.', "40'a 40'a 3 kutu 6 metre 5 adet"],
+    ['yüzlük boru iki milim altı metre dört adet', "100'lük boru 2 milim 6 metre 4 adet"],
+    ['yüz ellilik boru dört milim altı metre iki adet', "150'lik boru 4 milim 6 metre 2 adet"],
+    ['bine iki bine iki milim paslanmaz sac dört adet', "1000'e 2000 2 milim paslanmaz sac 4 adet"],
+    ['bin iki yüz elliye iki bin beş yüze üç milim sac iki adet', "1250'ye 2500 3 milim sac 2 adet"],
+    ['altmışa altıya lama altı metre sekiz adet', "60'a 6'ya lama 6 metre 8 adet"],
+  ]) {
+    const a = one(w), b = one(d);
+    for (const k of ['profile', 'mat', 'lenMm', 'qty', 'extra']) assert.equal(a[k], b[k], `${w}: ${k} ${a[k]} != ${b[k]}`);
+    assert.deepEqual(a.dims, b.dims, w); assert.deepEqual(a.missing, [], w);
+  }
+});
+
+test('0-9999 arası sayılar yazıyla, yönelme ekiyle ve bitişik doğru okunur', () => {
+  const O = ['', 'bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 'sekiz', 'dokuz'], T = ['', 'on', 'yirmi', 'otuz', 'kırk', 'elli', 'altmış', 'yetmiş', 'seksen', 'doksan'];
+  const D = { bir: 'bire', iki: 'ikiye', üç: 'üçe', dört: 'dörde', beş: 'beşe', altı: 'altıya', yedi: 'yediye', sekiz: 'sekize', dokuz: 'dokuza', on: 'ona', yirmi: 'yirmiye', otuz: 'otuza', kırk: 'kırka', elli: 'elliye', altmış: 'altmışa', yetmiş: 'yetmişe', seksen: 'seksene', doksan: 'doksana', yüz: 'yüze', bin: 'bine' };
+  const h = (d, w) => (d ? [...(d > 1 ? [O[d]] : []), w] : []);
+  for (let n = 1; n < 10000; n++) {
+    const w = [...h(Math.floor(n / 1000), 'bin'), ...h(Math.floor(n / 100) % 10, 'yüz'), T[Math.floor(n / 10) % 10], O[n % 10]].filter(Boolean);
+    const da = [...w.slice(0, -1), D[w.at(-1)]];
+    assert.equal(normalize(w.join(' ')), String(n)); assert.equal(normalize(w.join('')), String(n), w.join(''));
+    assert.equal(normalize(`${da.join(' ')} üç`), `${n} 3`); assert.equal(normalize(`${da.join('')} üç`), `${n} 3`);
+  }
+});
+
+test('belirsiz söyleyiş tahmin edilmez, eksik sayılır (kırka kırk üç = 40, 43)', () => {
+  eq(one('kırka kırk üç kutu altı metre bir adet'), { dims: { a: 40, b: 43 } });
+  assert.deepEqual(one('kırka kırk üç kutu altı metre bir adet').missing, ['t']);
+  assert.deepEqual(one('bine iki bin iki milim sac dört adet').missing, ['t']);
+});
+
+test('sayıya benzeyen sözcükler bozulmaz', () => {
+  for (const s of ['birlikte', 'one', 'onay', 'binek', 'altında', 'kırkım', 'yüzey', 'ondan']) assert.equal(normalize(s), s);
+});
