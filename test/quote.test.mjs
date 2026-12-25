@@ -100,3 +100,8 @@ test('fire iç görünümde kâr hesabını düşürür', () => {
   assert.ok(withFire.baseCost > noFire.baseCost);
   assert.ok(withFire.priced > noFire.priced);       // marjlı satış fire'ı taşır
 });
+
+test('binlik noktalı tutar ve ondalık noktalı yüzde', () => {
+  const c = calcQuote({ ...base, items: [{ label: 'a', qty: '2', unitCost: '1.250,50', cur: 'TRY' }], labor: '1.500', marginPct: '12.125', vatPct: '0' }, R);
+  assert.equal(c.materialCost, 2501); assert.equal(c.baseCost, 4001); close(c.total, 2804.25 + 1681.88);
+});

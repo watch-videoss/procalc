@@ -17,12 +17,14 @@ Her sürümden önce bu maddeler sağlanır. Biri bozulursa push edilmez.
 
 ## 3. Fizik ve katalog sapması
 - Katalog (`js/catalog.js`, `js/data.js` STD) değeri ile geometri formülü arasındaki sapma köşebentte −%1 ile +%4,5 aralığında kalır; dışına çıkan satır yanlış girilmiştir (40×20×4 böyle düzeltildi: 1,77).
-- STD tabloları (IPE/HEA/HEB/NPU) boyutla birlikte artar (monoton); bilinen referanslar sabit: IPE 200 = 22,4 · HEA 200 = 42,3 · HEB 200 = 61,3 kg/m.
+- STD tabloları (IPE/HEA/HEB/NPU) boyutla birlikte artar (tek istisna NPU 60 = 5,07; NPU 50 = 5,59); bilinen referanslar sabit: IPE 200 = 22,4 · HEA 200 = 42,3 · HEB 200 = 61,3 kg/m.
 - Malzeme değişince kg yoğunlukla orantılı ölçeklenir (çelik 7,85 referans). 187 profil×malzeme kombinasyonu sonlu ve > 0 çıkar.
 - Katalogda olmayan ölçü formüle düşer; formül sonucu katalogdan %4,5'ten fazla sapamaz.
 - Giriş fiziği (`js/guard.js`): negatif/sıfır ölçü, 2×t ≥ en küçük kenar (kutu), 2×t ≥ çap (boru), t ≥ kenar (köşebent/U/T), tel çapı ≥ göz aralığı, delik oranı ≥ %100, adet < 1 → sonuç gösterilmez, alan kırmızı işaretlenir.
 - Kur: USD/EUR boş, sıfır veya sayı değilse hesap yapılmaz; Ayarlar'da geçersiz kur kaydedilmez, açılışta varsayılana döner ve kara kutuya yazılır.
 - Test: `test/calc.test.mjs`, `test/catalog.test.mjs`, `test/guard.test.mjs`.
+
+- Sayı okuma (`parseNum`): "1.250" = 1250, "1.250,50" = 1250,5. Kur, yoğunluk, kg/m, kerf, % ve metre alanlarında nokta ondalıktır (`dec=true`). Koddan giriş alanına sayı yazılırken `numStr` kullanılır (virgüllü).
 
 ## 4. Müşteri çıktısı sızıntısı
 - Müşteri görünümü, WhatsApp, kopyala ve yazdır çıktısında maliyet, marj, kâr, alış sözcüğü ve iç tutarlar bulunmaz (fire gösterilse de gizlense de).

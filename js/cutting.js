@@ -156,7 +156,7 @@ export function planCuts({ parts, stocks, kerf = 3, kerfAfterLast = true, minRem
     return { stockId: b.stockId, kind: b.kind, lenMm: b.lenMm, cuts, partsMm, kerfMm, usedMm, wasteMm: b.lenMm - usedMm };
   }).sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'remnant' ? -1 : 1) || b.lenMm - a.lenMm || b.usedMm - a.usedMm);
 
-  const stats = { newBars: 0, byStock: [], remnantsUsed: [], partsMm: 0, kerfMm: 0, wasteMm: 0, totalStockMm: 0, newStockMm: 0, reusableMm: 0, scrapMm: 0, newRemnants: [], newKerfMm: 0, newScrapMm: 0, fireMm: 0, wastePct: 0, netWastePct: 0 };
+  const stats = { newBars: 0, byStock: [], remnantsUsed: [], partsMm: 0, kerfMm: 0, wasteMm: 0, totalStockMm: 0, newStockMm: 0, reusableMm: 0, scrapMm: 0, newRemnants: [], remnantLeftovers: [], newKerfMm: 0, newScrapMm: 0, fireMm: 0, wastePct: 0, netWastePct: 0 };
   const bs = new Map(), ru = new Map();
   for (const b of out) {
     stats.partsMm += b.partsMm; stats.kerfMm += b.kerfMm; stats.wasteMm += b.wasteMm; stats.totalStockMm += b.lenMm;
@@ -167,12 +167,13 @@ export function planCuts({ parts, stocks, kerf = 3, kerfAfterLast = true, minRem
       if (b.wasteMm >= minRemnantMm) { stats.newRemnants.push(b.wasteMm); stats.reusableMm += b.wasteMm; } else stats.scrapMm += b.wasteMm;
     } else {
       ru.set(b.lenMm, (ru.get(b.lenMm) || 0) + 1);
-      if (b.wasteMm >= minRemnantMm) stats.reusableMm += b.wasteMm; else stats.scrapMm += b.wasteMm;
+      if (b.wasteMm >= minRemnantMm) { stats.remnantLeftovers.push(b.wasteMm); stats.reusableMm += b.wasteMm; } else stats.scrapMm += b.wasteMm;
     }
   }
   stats.byStock = [...bs].map(([lenMm, count]) => ({ lenMm, count })).sort((a, b) => b.lenMm - a.lenMm);
   stats.remnantsUsed = [...ru].map(([lenMm, count]) => ({ lenMm, count })).sort((a, b) => b.lenMm - a.lenMm);
   stats.newRemnants.sort((a, b) => b - a);
+  stats.remnantLeftovers.sort((a, b) => b - a);
   // Fire = satın alınan (yeni) çubuklardan geri kazanılamayan kısım: kesim payı + eşik altı hurda
   stats.fireMm = stats.newKerfMm + stats.newScrapMm;
   if (stats.totalStockMm > 0) {
@@ -180,6 +181,15 @@ export function planCuts({ parts, stocks, kerf = 3, kerfAfterLast = true, minRem
     stats.netWastePct = stats.scrapMm / stats.totalStockMm * 100;
   }
   return { bars: out, shortfall: [...shortMap.values()], stats };
+}
+
+/** Plan işlenince yeni artık havuzu: kullanılan artıklar düşer; yeni boylardan ve kesilen artıklardan kalan parçalar eklenir. */
+export function poolAfterPlan(pool, stats) {
+  const m = new Map();
+  for (const x of pool) m.set(x.len, (m.get(x.len) || 0) + x.qty);
+  for (const u of stats.remnantsUsed) m.set(u.lenMm, (m.get(u.lenMm) || 0) - u.count);
+  for (const l of [...stats.newRemnants, ...stats.remnantLeftovers]) m.set(l, (m.get(l) || 0) + 1);
+  return [...m].filter(([, qty]) => qty > 0).map(([len, qty]) => ({ len, qty })).sort((a, b) => b.len - a.len);
 }
 
 /** Aynı stok + aynı kesim dizilimine sahip çubukları gruplar (UI ve metin çıktısı için). */

@@ -1,6 +1,6 @@
 // Kesim sekmesi: parça/stok girişi, canlı plan, şerit görselleri, artık havuzu.
-import { planCuts, groupBars } from './cutting.js';
-import { parseNum, fmt } from './calc.js';
+import { planCuts, groupBars, poolAfterPlan } from './cutting.js';
+import { parseNum, numStr, fmt } from './calc.js';
 import { t, getLang } from './i18n.js';
 import { load, save } from './store.js';
 import { CURRENCIES } from './data.js';
@@ -62,7 +62,7 @@ function build() {
   const stocks = C.stocks.map((s, i) => ({ id: 's' + i, lenMm: parseNum(s.len), qty: s.qty === '' ? Infinity : Math.floor(parseNum(s.qty)), kind: 'new' })).filter(s => s.lenMm > 0 && s.qty >= 1);
   const rem = C.usePool ? pool.map((r, i) => ({ id: 'r' + i, lenMm: r.len, qty: r.qty, kind: 'remnant' })) : [];
   if (!parts.length || !(stocks.length || rem.length)) return null;
-  const kerf = parseNum(C.kerf), minRem = parseNum(C.minRem);
+  const kerf = parseNum(C.kerf, true), minRem = parseNum(C.minRem);
   return planCuts({ parts, stocks: [...stocks, ...rem], kerf: kerf >= 0 ? kerf : 3, kerfAfterLast: C.kerfLast, minRemnantMm: minRem >= 0 ? minRem : 300 });
 }
 
@@ -72,7 +72,7 @@ function update() {
   lastPlan = build();
   if (!lastPlan) { el.innerHTML = `<p class="hint pad">${t('c_empty')}</p>`; lastText = ''; return; }
   const { bars, shortfall, stats } = lastPlan, lang = L(), f = (n, d = 0) => fmt(n, d, lang);
-  const kgm = parseNum(C.kgm);
+  const kgm = parseNum(C.kgm, true);
   const need = stats.byStock.map(x => `${x.count} × ${f(x.lenMm)} mm`).join(' + ') || '—';
   const remUsed = stats.remnantsUsed.map(x => `${x.count} × ${f(x.lenMm)} mm`).join(' + ');
   const stat = (k, v, wide) => `<div class="stat${wide ? ' wide' : ''}"><span>${t(k)}</span><b>${v}</b></div>`;
@@ -80,7 +80,7 @@ function update() {
     ${stat('c_waste', `${f(stats.wastePct, 1)} %`)}${stat('c_net_waste', `${f(stats.netWastePct, 1)} %`)}
     ${stat('c_parts_total', `${f(stats.partsMm / 1000, 2)} m`)}${stat('c_kerf_total', `${f(stats.kerfMm / 1000, 2)} m`)}`;
   if (kgm > 0) h += stat('c_weight_buy', `${f(stats.newStockMm / 1000 * kgm, 1)} kg`) + stat('c_weight_parts', `${f(stats.partsMm / 1000 * kgm, 1)} kg`);
-  const price = parseNum(C.price), per = C.basis === 'kg' ? parseNum(C.kgm) : 1, ctx = cb.ctx?.() || { rates: { TRY: 1 }, outCur: 'TRY' };
+  const price = parseNum(C.price), per = C.basis === 'kg' ? parseNum(C.kgm, true) : 1, ctx = cb.ctx?.() || { rates: { TRY: 1 }, outCur: 'TRY' };
   fireInfo = null;
   if (price > 0 && per > 0) {
     const toOut = v => convertMoney(v, C.pcur, ctx.outCur, ctx.rates);
@@ -88,7 +88,8 @@ function update() {
     fireInfo = { fire, cur: ctx.outCur };
     h += `<div class="stat">${'<span>' + t('c_buy_cost') + '</span>'}<b>${f(buy, 2)} ${ctx.outCur}</b></div><div class="stat"><span>${t('c_fire_cost')}</span><b>${f(fire, 2)} ${ctx.outCur}${buy > 0 ? ` <small>(${f(fire / buy * 100, 1)} %)</small>` : ''}</b></div>`;
   } else if (price > 0 && C.basis === 'kg') h += `<div class="hint wide" style="grid-column:1/-1">${t('c_fire_need')}</div>`;
-  if (stats.newRemnants.length) h += `<div class="stat wide"><span>${t('c_reusable')}</span><b>${esc(stats.newRemnants.map(x => f(x)).join(' · '))} mm</b></div>`;
+  const saved = [...stats.newRemnants, ...stats.remnantLeftovers].sort((a, b) => b - a);
+  if (saved.length) h += `<div class="stat wide"><span>${t('c_reusable')}</span><b>${esc(saved.map(x => f(x)).join(' · '))} mm</b></div>`;
   h += '</div>';
   for (const s of shortfall) h += `<div class="warn">⚠ ${f(s.lenMm)} mm × ${s.qty}: ${t(s.reason === 'too_long' ? 'c_too_long' : 'c_no_stock')}</div>`;
   h += `<div class="btns"><button class="btn pri" data-cb="copy">${t('c_copy')}</button>${cb.addFire ? `<button class="btn" data-cb="fire"${fireInfo && fireInfo.fire > 0 ? '' : ' disabled'}>🧾 ${t('c_fire_to_quote')}</button>` : ''}<button class="btn" data-cb="apply"${stats.remnantsUsed.length || stats.newRemnants.length ? '' : ' disabled'}>${t('c_apply')}</button></div></section>`;
@@ -109,12 +110,7 @@ function update() {
 /** Planı işle: kullanılan artıkları havuzdan düş, kurtarılan artıkları ekle. */
 function applyPlan() {
   if (!lastPlan) return;
-  const add = (len, q) => { const e = pool.find(x => x.len === len); if (e) e.qty += q; else pool.push({ len, qty: q }); };
-  for (const u of lastPlan.stats.remnantsUsed) { const e = pool.find(x => x.len === u.lenMm); if (e) e.qty -= u.count; }
-  pool = pool.filter(x => x.qty > 0);
-  const nr = new Map();
-  for (const l of lastPlan.stats.newRemnants) nr.set(l, (nr.get(l) || 0) + 1);
-  for (const [l, q] of nr) add(l, q);
+  pool = poolAfterPlan(pool, lastPlan.stats);
   persist(); renderCut(host, cb);
 }
 
@@ -154,7 +150,7 @@ document.addEventListener('click', async e => {
       added++;
     }
     if (added) { persist(); renderCut(host, cb); }
-  } else if (a === 'getkgm') { const v = cb.kgPerM?.(); if (v > 0) { C.kgm = String(+v.toFixed(4)); persist(); renderCut(host, cb); } }
+  } else if (a === 'getkgm') { const v = cb.kgPerM?.(); if (v > 0) { C.kgm = numStr(+v.toFixed(4)); persist(); renderCut(host, cb); } }
   else if (a === 'copy' && lastText) { try { await navigator.clipboard.writeText(lastText); b.classList.add('done'); b.textContent = '✓ ' + t('copied'); setTimeout(() => host && renderCut(host, cb), 900); } catch { prompt('', lastText); } }
   else if (a === 'apply') { applyPlan(); }
   else if (a === 'fire' && fireInfo) { cb.addFire(fireInfo.fire, fireInfo.cur); b.classList.add('done'); b.textContent = '✓ ' + t('c_fire_added'); b.disabled = true; }

@@ -1,7 +1,7 @@
 // Sesli giriş paneli: mikrofon + metin kutusu + büyük onay kartları (her zaman onay, otomatik onay yok).
 import { PROFILES, MATERIALS, STD } from './data.js';
 import { parseVoice, missingOf } from './voice-parse.js';
-import { getProfile, parseNum, fmt } from './calc.js';
+import { getProfile, parseNum, numStr, fmt } from './calc.js';
 import { t, tx, getLang } from './i18n.js';
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -99,7 +99,7 @@ function cardHtml(it, i) {
   if (p?.kind === 'std') {
     fields = `<label class="fld${miss.includes('size') ? ' miss' : ''}"><span>${t('size')}</span><select data-vk="size" data-i="${i}">${opts(Object.keys(STD[p.std].sizes).map(k => [k, `${p.tr} ${k}`]), it.dims.size, true)}</select></label>`;
   } else if (p) {
-    fields = p.fields.map(f => `<label class="fld${miss.includes(f.k) ? ' miss' : ''}"><span>${esc(tx(f))} <small>${f.pct ? '%' : 'mm'}</small></span><input data-vk="${f.k}" data-i="${i}" inputmode="decimal" value="${it.dims[f.k] > 0 ? +(+it.dims[f.k]).toFixed(3) : ''}"></label>`).join('');
+    fields = p.fields.map(f => `<label class="fld${miss.includes(f.k) ? ' miss' : ''}"><span>${esc(tx(f))} <small>${f.pct ? '%' : 'mm'}</small></span><input data-vk="${f.k}" data-i="${i}" inputmode="decimal" value="${it.dims[f.k] > 0 ? numStr(+(+it.dims[f.k]).toFixed(3)) : ''}"></label>`).join('');
   }
   const hasLen = !p || p.kind === 'lin' || p.kind === 'std';
   return `<section class="card vcard" data-ci="${i}">
@@ -109,7 +109,7 @@ function cardHtml(it, i) {
       <label class="fld"><span>${t('material')}</span><select data-vk="mat" data-i="${i}">${opts(MATERIALS.map(m => [m.id, tx(m)]), it.mat)}</select></label>
     </div>
     <div class="grid">${fields}
-      ${hasLen ? `<label class="fld${miss.includes('len') ? ' miss' : ''}"><span>${t('length')} <small>m</small></span><input data-vk="len" data-i="${i}" inputmode="decimal" value="${it.lenMm > 0 ? +(it.lenMm / 1000).toFixed(4) : ''}"></label>` : ''}
+      ${hasLen ? `<label class="fld${miss.includes('len') ? ' miss' : ''}"><span>${t('length')} <small>m</small></span><input data-vk="len" data-i="${i}" inputmode="decimal" value="${it.lenMm > 0 ? numStr(+(it.lenMm / 1000).toFixed(4)) : ''}"></label>` : ''}
       <label class="fld${miss.includes('qty') ? ' miss' : ''}"><span>${t('qty')}</span><input data-vk="qty" data-i="${i}" inputmode="numeric" value="${it.qty || ''}"></label>
     </div>
     <div class="btns vbtns">${btnsHtml(it, i)}</div></section>`;
@@ -138,7 +138,7 @@ function onInput(e) {
   if (el.id === 'vta') { clearTimeout(timer); timer = setTimeout(parseNow, 350); return; }
   const k = el.dataset.vk;
   if (!k || el.tagName !== 'INPUT') return;
-  const it = items[+el.dataset.i], n = parseNum(el.value);
+  const it = items[+el.dataset.i], n = parseNum(el.value, k === 'len' || k === 'open');   // boy metre, açıklık %: nokta ondalık
   if (k === 'len') it.lenMm = n > 0 ? n * 1000 : undefined;
   else if (k === 'qty') it.qty = n >= 1 ? Math.floor(n) : 0;
   else it.dims[k] = n > 0 ? n : undefined;

@@ -1,9 +1,10 @@
 // Usta denetimi: giriş doğrulama ve müşteri çıktısı sızıntı kontrolü. Saf mantık (DOM yok), hesap motoruna dokunmaz.
 // Her bulgu: { lvl: 'err' | 'warn' | 'hint', code, f?, x? }. err = sonuç güvenilmez (gösterme/engelle), warn = uyar, hint = alan boş.
 import { PROFILES } from './data.js';
+import { parseNum } from './calc.js';
 
 const fin = v => typeof v === 'number' && Number.isFinite(v);
-const num = v => (typeof v === 'number' ? v : (String(v ?? '').trim() === '' ? NaN : Number(String(v).trim().replace(/\s/g, '').replace(',', '.'))));
+const num = parseNum;
 const MAX_MM = 20000;      // tek ölçü için makul üst sınır (20 m)
 const MAX_QTY = 100000;
 
@@ -68,7 +69,7 @@ export function validateRates(rates) {
 /** Teklif ayarları ve kalemleri. q: Quote nesnesi (alanlar metin olabilir). */
 export function validateQuote(q, rates) {
   const out = [], add = (lvl, code, f, x) => out.push({ lvl, code, f, x });
-  const v = k => num(q[k]);
+  const v = k => num(q[k], k.endsWith('Pct'));   // yüzdelerde nokta hep ondalık
   q.items.forEach((it, i) => {
     const qty = num(it.qty), cost = num(it.unitCost);
     if (String(it.qty ?? '').trim() !== '' && !(qty > 0)) add('err', 'g_q_qty', 'qty', i + 1);

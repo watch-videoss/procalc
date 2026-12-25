@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planCuts, groupBars } from '../js/cutting.js';
+import { planCuts, groupBars, poolAfterPlan } from '../js/cutting.js';
 
 const S6 = [{ id: 's', lenMm: 6000, qty: Infinity, kind: 'new' }];
 const P = (...a) => a.map(([lenMm, qty], i) => ({ id: 'p' + i, lenMm, qty }));
@@ -143,4 +143,20 @@ test('fire istatistiği yalnız yeni çubuklar: kerf + eşik altı hurda', () =>
 test('artıktan kesilen parçanın kerfi/hurdası fire sayılmaz (ücretsiz stok)', () => {
   const r = planCuts({ parts: P([2000, 1]), kerf: 3, stocks: [...S6, { id: 'r', lenMm: 2100, qty: 1, kind: 'remnant' }] });
   assert.equal(r.stats.newBars, 0); assert.equal(r.stats.fireMm, 0);
+});
+
+test('plan işlenince artıktan kalan parça havuza döner (v18: siliniyordu)', () => {
+  const pool = [{ len: 5000, qty: 2 }, { len: 800, qty: 1 }];
+  const stocks = [...S6, ...pool.map((r, i) => ({ id: 'r' + i, lenMm: r.len, qty: r.qty, kind: 'remnant' }))];
+  const { stats } = planCuts({ parts: P([1000, 1]), stocks, kerf: 3 });
+  assert.deepEqual(stats.remnantLeftovers, [3997]); assert.deepEqual(stats.newRemnants, []);
+  assert.deepEqual(poolAfterPlan(pool, stats), [{ len: 5000, qty: 1 }, { len: 3997, qty: 1 }, { len: 800, qty: 1 }]);
+  assert.deepEqual(pool[0], { len: 5000, qty: 2 }, 'girdi değişmez');
+});
+
+test('artıktan kalan eşik altıysa havuza girmez; yeni boy artığı girer', () => {
+  const a = planCuts({ parts: P([4800, 1]), stocks: [{ id: 'r', lenMm: 5000, qty: 1, kind: 'remnant' }], kerf: 3 });
+  assert.deepEqual(poolAfterPlan([{ len: 5000, qty: 1 }], a.stats), []);
+  const b = planCuts({ parts: P([2000, 1]), stocks: S6, kerf: 3 });
+  assert.deepEqual(poolAfterPlan([], b.stats), [{ len: 3997, qty: 1 }]);
 });

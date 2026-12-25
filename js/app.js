@@ -1,5 +1,5 @@
 import { MATERIALS, PROFILES, STD, STD_DEFAULT, CURRENCIES, DEFAULT_RATES, RATES_DATE, OLD_PLACEHOLDER_RATES } from './data.js';
-import { compute, parseNum, fmt, getProfile, getMaterial, UNITS } from './calc.js';
+import { compute, parseNum, numStr, fmt, getProfile, getMaterial, UNITS } from './calc.js';
 import { t, tx, setLang, getLang } from './i18n.js';
 import { load, save, addHistory, getHistory, delHistory, clearHistory, exportAll, importAll } from './store.js';
 import { preview } from './preview.js';
@@ -46,17 +46,19 @@ let favs = validFavs(load('favs', [])), recents = validRecents(load('recent', []
 let lastText = '';
 
 // ---------- Hesap girişi ----------
+/** Metre biriminde ve %'de nokta ondalıktır (6.125 m); mm/cm'de 1.250 = 1250. */
+const dimNum = (v, unit, pct) => parseNum(v, !!pct || unit === 'm');
 const getF = () => F;
 function buildInput(form) {
   const F = form || getF();
   const p = getProfile(F.profile), uf = UNITS[F.dimUnit];
   const dims = {};
   if (p.kind === 'std') dims.size = Number(F.dims.size);
-  else p.fields.forEach(f => { const v = parseNum(F.dims[f.k]); dims[f.k] = f.pct ? v : v * uf; });
-  const dRaw = parseNum(S.densities[F.mat]);
+  else p.fields.forEach(f => { const v = dimNum(F.dims[f.k], F.dimUnit, f.pct); dims[f.k] = f.pct ? v : v * uf; });
+  const dRaw = parseNum(S.densities[F.mat], true);
   return {
     profile: F.profile, material: F.mat, density: dRaw > 0 ? dRaw : undefined, dims,
-    lenMm: parseNum(F.len) * UNITS[F.lenUnit], qty: parseNum(F.qty),
+    lenMm: dimNum(F.len, F.lenUnit) * UNITS[F.lenUnit], qty: parseNum(F.qty),
     price: { value: F.price, basis: F.basis, cur: F.cur }, outCur: S.outCur, rates: S.rates,
   };
 }
@@ -88,7 +90,7 @@ function calcView() {
   ${stripView(F.profile)}
   <section class="card">
     ${shapeHeader(F.profile, favs.includes(F.profile))}
-    <label class="fld"><span>${t('material')}</span><select data-k="mat">${opts(MATERIALS.map(m => [m.id, `${tx(m)} · ${fmt(parseNum(S.densities[m.id]) > 0 ? parseNum(S.densities[m.id]) : m.d, 3, getLang())}`]), F.mat)}</select></label>
+    <label class="fld"><span>${t('material')}</span><select data-k="mat">${opts(MATERIALS.map(m => [m.id, `${tx(m)} · ${fmt(parseNum(S.densities[m.id], true) > 0 ? parseNum(S.densities[m.id], true) : m.d, 3, getLang())}`]), F.mat)}</select></label>
     <div class="grid">${fields}${lenField}
       <label class="fld"><span>${t('qty')}</span><input data-k="qty" inputmode="numeric" autocomplete="off" value="${esc(F.qty)}"></label>
     </div>
@@ -110,7 +112,7 @@ function updateResults() {
   if (!el) return;
   const p = getProfile(F.profile), m = getMaterial(F.mat), lang = getLang();
   const r = compute(buildInput());
-  const prev = `<div class="prev">${preview(F.profile, p.kind === 'std' ? { size: Number(F.dims.size) } : Object.fromEntries(p.fields.map(f => [f.k, parseNum(F.dims[f.k])])))}</div>`;
+  const prev = `<div class="prev">${preview(F.profile, p.kind === 'std' ? { size: Number(F.dims.size) } : Object.fromEntries(p.fields.map(f => [f.k, dimNum(F.dims[f.k], F.dimUnit, f.pct)])))}</div>`;
   const iss = validateCalc(buildInput()), errs = iss.filter(i => i.lvl === 'err');
   markFields(iss);
   if (errs.length) {   // imkansız/negatif/sıfır giriş: güvenilmez sonucu gösterme
@@ -222,8 +224,8 @@ function formFromItem(it) {
   f.profile = it.profile; f.mat = it.mat; f.dimUnit = 'mm'; f.lenUnit = 'm'; f.qty = String(it.qty || '');
   f.dims = defDims(it.profile);
   if (p.kind === 'std') f.dims.size = it.dims.size;
-  else p.fields.forEach(fd => { f.dims[fd.k] = it.dims[fd.k] != null ? String(+(+it.dims[fd.k]).toFixed(4)) : ''; });
-  f.len = it.lenMm > 0 ? String(+(it.lenMm / 1000).toFixed(4)) : '';
+  else p.fields.forEach(fd => { f.dims[fd.k] = it.dims[fd.k] != null ? numStr(+(+it.dims[fd.k]).toFixed(4)) : ''; });
+  f.len = it.lenMm > 0 ? numStr(+(it.lenMm / 1000).toFixed(4)) : '';
   if (!basisFor(p).includes(f.basis)) f.basis = 'kg';
   return f;
 }
@@ -270,28 +272,28 @@ $('#fab').addEventListener('click', openVoice);
 // ---------- Olaylar ----------
 const convertUnit = (from, to, keys) => {
   const r = UNITS[from] / UNITS[to];
-  keys.forEach(k => { const v = parseNum(F.dims[k] ?? F.len); if (isFinite(v)) F.dims[k] = String(+(v * r).toPrecision(8)); });
+  keys.forEach(k => { const v = dimNum(F.dims[k] ?? F.len, from); if (isFinite(v)) F.dims[k] = numStr(+(v * r).toPrecision(8)); });
 };
 
 document.addEventListener('input', e => {
   const el = e.target;
   if (el.dataset.d) { F.dims[el.dataset.d] = el.value; persistForm(); updateResults(); }
   else if (el.dataset.k && el.tagName === 'INPUT') { F[el.dataset.k] = el.value; persistForm(); updateResults(); }
-  else if (el.dataset.r) { const v = parseNum(el.value); const rm = $('#ratemsg'); if (!(v > 0)) { el.closest('.fld')?.classList.add('miss'); if (rm) rm.textContent = '⚠ ' + t('rate_inline').replace('{x}', S.rates[el.dataset.r]); } else { el.closest('.fld')?.classList.remove('miss'); if (rm) rm.textContent = ''; } if (v > 0) { S.rates[el.dataset.r] = v; S.ratesDate = new Date().toISOString().slice(0, 10); S.ratesSrc = 'manual'; persistSettings(); const m = $('#ratemeta'); if (m) m.textContent = `${t('rate_last')}: ${fmtDate(S.ratesDate)} · ${t('rate_src_manual')}`; } }
+  else if (el.dataset.r) { const v = parseNum(el.value, true); const rm = $('#ratemsg'); if (!(v > 0)) { el.closest('.fld')?.classList.add('miss'); if (rm) rm.textContent = '⚠ ' + t('rate_inline').replace('{x}', S.rates[el.dataset.r]); } else { el.closest('.fld')?.classList.remove('miss'); if (rm) rm.textContent = ''; } if (v > 0) { S.rates[el.dataset.r] = v; S.ratesDate = new Date().toISOString().slice(0, 10); S.ratesSrc = 'manual'; persistSettings(); const m = $('#ratemeta'); if (m) m.textContent = `${t('rate_last')}: ${fmtDate(S.ratesDate)} · ${t('rate_src_manual')}`; } }
   else if (el.dataset.den) { S.densities[el.dataset.den] = el.value; persistSettings(); }
   else if (el.dataset.co) { S.company[el.dataset.co] = el.value; persistSettings(); }
 });
 
 document.addEventListener('change', e => {
   const el = e.target;
-  if (el.dataset.r && !(parseNum(el.value) > 0)) { el.value = S.rates[el.dataset.r]; el.closest('.fld')?.classList.remove('miss'); }   // geçersiz kalırsa kayıtlı kura dön
+  if (el.dataset.r && !(parseNum(el.value, true) > 0)) { el.value = S.rates[el.dataset.r]; el.closest('.fld')?.classList.remove('miss'); }   // geçersiz kalırsa kayıtlı kura dön
   else if (el.dataset.s) { S[el.dataset.s] = el.value; persistSettings(); render(); }
   else if (el.dataset.d) { F.dims[el.dataset.d] = el.value; persistForm(); updateResults(); }
   else if (el.dataset.k && el.tagName === 'SELECT') {
     const k = el.dataset.k, v = el.value;
     if (k === 'profile') { F.profile = v; F.dims = defDims(v); }
     else if (k === 'dimUnit') { const p = getProfile(F.profile); convertUnit(F.dimUnit, v, p.fields.filter(f => !f.pct).map(f => f.k)); F.dimUnit = v; }
-    else if (k === 'lenUnit') { const r = UNITS[F.lenUnit] / UNITS[v], n = parseNum(F.len); if (isFinite(n)) F.len = String(+(n * r).toPrecision(8)); F.lenUnit = v; }
+    else if (k === 'lenUnit') { const r = UNITS[F.lenUnit] / UNITS[v], n = dimNum(F.len, F.lenUnit); if (isFinite(n)) F.len = numStr(+(n * r).toPrecision(8)); F.lenUnit = v; }
     else F[k] = v;
     persistForm(); render();
   } else if (el.id === 'logo' && el.files[0]) {

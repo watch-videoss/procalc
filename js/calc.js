@@ -4,12 +4,22 @@ import { angleCatalogKgPerM } from './catalog.js';
 
 export const UNITS = { mm: 1, cm: 10, m: 1000 };
 
-/** "12,5" ve "12.5" kabul eder; geçersizse NaN. */
-export function parseNum(v) {
+const TR_THOUSANDS = /^[+-]?[1-9]\d{0,2}(?:\.\d{3})+(?:,\d*)?$/;   // 1.250 · 1.250,50 · 1.250.000
+const EN_THOUSANDS = /^[+-]?[1-9]\d{0,2}(?:,\d{3})+\.\d+$/;        // 1,250.50 (iki ayırıcı birden: belirsiz değil)
+/**
+ * "12,5", "12.5", "1.250" (=1250) ve "1.250,50" kabul eder; geçersizse NaN.
+ * dec=true: nokta her zaman ondalıktır. Binlik değer beklenmeyen alanlar için (kur, yoğunluk, kg/m, %, metre).
+ */
+export function parseNum(v, dec = false) {
   if (typeof v === 'number') return v;
-  const s = String(v ?? '').trim().replace(/\s/g, '').replace(',', '.');
+  let s = String(v ?? '').trim().replace(/\s/g, '');
+  if (!dec && TR_THOUSANDS.test(s)) s = s.replace(/\./g, '');
+  else if (EN_THOUSANDS.test(s)) s = s.replace(/,/g, '');
+  s = s.replace(',', '.');
   return s === '' ? NaN : Number(s);
 }
+/** Sayıyı giriş alanı metnine çevirir. Virgüllü yazılır ki "1.234" binlik sanılmasın. */
+export const numStr = n => String(n).replace('.', ',');
 
 const PI = Math.PI;
 

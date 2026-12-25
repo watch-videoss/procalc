@@ -36,6 +36,8 @@ export function normalize(text) {
   s = s.replace(/(\d)\.(\d{3})(?!\d)/g, '$1$2');                       // 1.000 → 1000
   s = s.replace(/(\d)\s*'\s*[a-zçğıöşü]+/g, '$1');                      // 40'a, 100'lük
   s = s.replace(/(\d)(?:lik|lık|luk|lük|ya|ye|a|e)(?![a-zçğıöşü])/g, '$1'); // 100lük
+  s = s.replace(/buçu[kğ][a-zçğıöşü]*/g, 'buçuk');                       // buçukluk, buçuğa
+  s = s.replace(/(\d+)(?<![.,]\d+)\s*buçuk/g, '$1.5');                 // 2 buçuk, 6 buçuk metre
   s = numberWords(s);
   s = s.replace(/(\d)\s*[x×*]\s*(?=\d)/g, '$1 ');                      // 40x40x3
   s = s.replace(/(\d)\s+(?:a|e|ya|ye|x|ile|çarpı)\s+(?=\d)/g, '$1 ');    // 40 a 40

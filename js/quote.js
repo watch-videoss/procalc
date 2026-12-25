@@ -6,11 +6,11 @@
 import { convertMoney, parseNum } from './calc.js';
 
 export const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
-const num = v => { const n = typeof v === 'number' ? v : parseNum(v); return Number.isFinite(n) ? n : 0; };
+const num = (v, dec) => { const n = parseNum(v, dec); return Number.isFinite(n) ? n : 0; };
 const sum = a => a.reduce((s, x) => s + x, 0);
 
 export function calcQuote(q, rates, cur = q.cur || 'TRY') {
-  const m = Math.max(0, num(q.marginPct)) / 100;
+  const m = Math.max(0, num(q.marginPct, true)) / 100;
   const lines = (q.items || []).map(it => {
     const qty = Math.max(0, num(it.qty));
     const cost = r2(convertMoney(num(it.unitCost) * qty, it.cur || cur, cur, rates));
@@ -42,10 +42,10 @@ export function calcQuote(q, rates, cur = q.cur || 'TRY') {
   const baseCost = r2(materialCost + sum(extras.filter(e => e.key !== 'fire').map(e => e.cost)) + fireCost);
   const priced = r2(sum(lines.map(l => l.sell)) + sum(extras.map(e => e.sell)));
   const marginAmt = r2(priced - baseCost);
-  const dPct = Math.min(100, Math.max(0, num(q.discountPct)));
+  const dPct = Math.min(100, Math.max(0, num(q.discountPct, true)));
   const discount = r2(priced * dPct / 100);
   const net = r2(priced - discount);
-  const vatPct = Math.max(0, num(q.vatPct));
+  const vatPct = Math.max(0, num(q.vatPct, true));
   const vat = r2(net * vatPct / 100);
   const total = r2(net + vat);
   const profit = r2(net - baseCost);

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test test/calc.test.mjs test/voice.test.mjs test/cutting.test.mjs test/quote.test.mjs test/version.test.mjs test/home.test.mjs test/catalog.test.mjs test/guard.test.mjs test/blackbox.test.mjs test/audit.test.mjs",
+    "test": "node --test test/calc.test.mjs test/voice.test.mjs test/cutting.test.mjs test/quote.test.mjs test/version.test.mjs test/home.test.mjs test/catalog.test.mjs test/guard.test.mjs test/blackbox.test.mjs test/audit.test.mjs test/store.test.mjs",
     "serve": "python3 -m http.server 8080"
   }
 }

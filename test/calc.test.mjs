@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compute, parseNum, convertMoney } from '../js/calc.js';
+import { compute, parseNum, numStr, convertMoney } from '../js/calc.js';
 
 const close = (a, b, tol) => assert.ok(Math.abs(a - b) <= tol, `${a} !~ ${b} (±${tol})`);
 const base = { material: 'steel', qty: 1, outCur: 'TRY', rates: { TRY: 1, USD: 40, EUR: 50 } };
@@ -80,4 +80,23 @@ test('varsayılan kurlar güncel (TCMB 17.12.2026), yer tutucu değil', () => {
   assert.equal(DEFAULT_RATES.TRY, 1);
   assert.ok(DEFAULT_RATES.USD > 50 && DEFAULT_RATES.USD < 53, DEFAULT_RATES.USD);
   assert.ok(DEFAULT_RATES.EUR > 53 && DEFAULT_RATES.EUR < 56, DEFAULT_RATES.EUR);
+});
+
+test('parseNum: Türkçe binlik nokta (v18: "1.250" sessizce 1,25 okunuyordu)', () => {
+  for (const [s, n] of [['1.250', 1250], ['1.250,50', 1250.5], ['12.500', 12500], ['1.250.000', 1250000], ['1,250.50', 1250.5], ['1250,5', 1250.5], ['-1.250', -1250],
+    ['0.125', 0.125], ['1,250', 1.25], ['12.5', 12.5], ['782.15', 782.15], ['1.2345', 1.2345], ['1250.500', 1250.5]]) assert.equal(parseNum(s), n, s);
+  for (const s of ['1.25,5', '1.2.3', 'abc']) assert.ok(Number.isNaN(parseNum(s)), s);
+});
+
+test('parseNum dec=true: kur, yoğunluk, kg/m, metre alanlarında nokta ondalık', () => {
+  assert.equal(parseNum('51.314', true), 51.314); assert.equal(parseNum('6.125', true), 6.125); assert.equal(parseNum('7,85', true), 7.85);
+});
+
+test('numStr → parseNum gidiş dönüşü değeri korur', () => {
+  for (const n of [1.234, 6.125, 40, 0.125, 1234.567, 12.7]) { assert.equal(parseNum(numStr(n)), n); assert.equal(parseNum(numStr(n), true), n); }
+});
+
+test('fiyat "1.250" adet esasında 1250 TL eder', () => {
+  const r = compute({ profile: 'flat', material: 'steel', dims: { a: 40, t: 5 }, lenMm: 6000, qty: 2, price: { value: '1.250', basis: 'pc', cur: 'TRY' }, outCur: 'TRY' });
+  assert.equal(r.cost.total, 2500);
 });

@@ -56,10 +56,15 @@ test('geçersiz girdi: sıfır/negatif/NaN katalogda yok sayılır', () => {
   assert.equal(compute({ ...base, profile: 'angle', dims: { a: 40, b: 40, t: 0 } }).ok, false);
 });
 
+test('NPU 60 = 5,07 kg/m (6,46 kesit alanıdır, cm²); 50x38 daha ağır olduğundan tek artış istisnası', () => {
+  assert.equal(STD.npu.sizes[60], 5.07); assert.ok(Math.abs(6.46 * 0.785 - STD.npu.sizes[60]) < 0.01);
+  assert.ok(STD.npu.sizes[60] < STD.npu.sizes[50] && STD.npu.sizes[65] > STD.npu.sizes[60]);
+});
+
 test('I/H/U standart tabloları: artan, bilinen değerler ve tam boy aralığı', () => {
   for (const [id, t] of Object.entries(STD)) {
     const sizes = Object.keys(t.sizes).map(Number).sort((a, b) => a - b);
-    for (let i = 1; i < sizes.length; i++) assert.ok(t.sizes[sizes[i]] > t.sizes[sizes[i - 1]], `${id} ${sizes[i]} artmıyor`);
+    for (let i = 1; i < sizes.length; i++) if (!(id === 'npu' && sizes[i] === 60)) assert.ok(t.sizes[sizes[i]] > t.sizes[sizes[i - 1]], `${id} ${sizes[i]} artmıyor`);
   }
   const k = (id, s) => compute({ ...base, profile: id, dims: { size: s } }).kgPerM;
   assert.equal(k('ipe', 200), 22.4); assert.equal(k('ipe', 600), 122); assert.equal(k('hea', 200), 42.3); assert.equal(k('hea', 1000), 272);

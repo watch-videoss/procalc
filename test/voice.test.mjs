@@ -51,3 +51,10 @@ test('21 ipe ebadı yakına oturur', () => { const it = one('ipe 205 6 metre'); 
 test('22 anlamsız cümle kalem üretmez', () => assert.equal(parseVoice('merhaba nasılsın').items.length, 0));
 test('23 İngilizce', () => eq(one('40x40x3 box 6 m 10 pcs stainless'), { profile: 'box', dims: { a: 40, b: 40, t: 3 }, lenMm: 6000, qty: 10, mat: 'ss304' }));
 test('24 santim', () => eq(one('20 kare 50 santim boy'), { profile: 'square', dims: { a: 20 } }));
+
+test('rakam + buçuk: 2 buçuk mm ve 6 buçuk metre', () => {
+  eq(one('40x40x2 buçuk kutu 6 metre 10 adet'), { profile: 'box', dims: { a: 40, b: 40, t: 2.5 }, lenMm: 6000, qty: 10 });
+  eq(one('40x40x3 kutu 6 buçuk metre 10 adet'), { dims: { a: 40, b: 40, t: 3 }, lenMm: 6500, qty: 10 });
+  eq(one("40'a 40'a 2 buçukluk kutu 6 metre 4 adet"), { dims: { a: 40, b: 40, t: 2.5 }, lenMm: 6000, qty: 4 });
+  eq(one('40x40x3 kutu altı buçuk metre 10 adet'), { lenMm: 6500 });
+});
